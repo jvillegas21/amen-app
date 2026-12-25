@@ -1,352 +1,117 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  TouchableOpacity,
-  SafeAreaView,
-  KeyboardAvoidingView,
-  Platform,
-  Alert,
-  ActivityIndicator,
-  ScrollView,
-  Image,
-} from 'react-native';
-import { AuthStackScreenProps } from '@/types/navigation.types';
+import { StyleSheet, View } from 'react-native';
+import { Avatar, Button, Input } from '@/components/ui';
+import { authErrorMessage } from '@/services/auth/authErrors';
 import { useAuthStore } from '@/store/auth/authStore';
-import { Ionicons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
+import { useThemedStyles, useTokens } from '@/theme/ThemeContext';
+import { Tokens } from '@/theme/tokens';
+import { AuthStackScreenProps } from '@/types/navigation.types';
+import AuthScreen from './components/AuthScreen';
+import FormMessage from './components/FormMessage';
 
-/**
- * Profile Setup Screen - User profile configuration during onboarding
- * Based on welcome_onboarding mockups
- */
+const MAX_BIO = 500;
+
+/** Onboarding step 2: how the new member appears to others. */
 const ProfileSetupScreen: React.FC<AuthStackScreenProps<'ProfileSetup'>> = ({ navigation }) => {
-  const { updateProfile, isLoading, error, clearError } = useAuthStore();
-  
-  const [formData, setFormData] = useState({
-    display_name: '',
-    bio: '',
-    location_city: '',
-  });
-  const [avatar, setAvatar] = useState<string | null>(null);
+  const t = useTokens();
+  const styles = useThemedStyles(makeStyles);
+  const { user, profile, updateProfile } = useAuthStore();
 
-  const handleInputChange = (field: string, value: string) => {
-    setFormData(prev => ({ ...prev, [field]: value }));
-  };
+  // The name typed at sign-up is in the account's metadata; the profile row
+  // may have been created with a placeholder taken from the email address
+  const signUpName: unknown = user?.user_metadata?.display_name;
+  const [name, setName] = useState(
+    typeof signUpName === 'string' && signUpName ? signUpName : (profile?.display_name ?? '')
+  );
+  const [bio, setBio] = useState(profile?.bio ?? '');
+  const [city, setCity] = useState(profile?.location_city ?? '');
+  const [nameError, setNameError] = useState<string | undefined>();
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  const handleImagePicker = async () => {
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.8,
-      });
-
-      if (!result.canceled && result.assets[0]) {
-        setAvatar(result.assets[0].uri);
-      }
-    } catch (error) {
-      Alert.alert('Error', 'Failed to select image');
-    }
-  };
-
-  const handleContinue = async () => {
-    if (!formData.display_name.trim()) {
-      Alert.alert('Error', 'Please enter your display name');
+  const submit = async () => {
+    if (saving) return;
+    setFormError(null);
+    if (!name.trim()) {
+      setNameError('Enter the name others will see.');
       return;
     }
 
+    setSaving(true);
     try {
-      clearError();
       await updateProfile({
-        display_name: formData.display_name.trim(),
-        bio: formData.bio.trim() || undefined,
-        location_city: formData.location_city.trim() || undefined,
-        avatar_url: avatar || undefined,
+        display_name: name.trim(),
+        bio: bio.trim() || undefined,
+        location_city: city.trim() || undefined,
       });
       navigation.navigate('LocationPermission');
     } catch (error) {
-      // Error is handled by the store
+      setFormError(authErrorMessage(error, 'We could not save your profile. Try again.'));
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleSkip = () => {
-    navigation.navigate('LocationPermission');
-  };
-
   return (
-    <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView 
-        style={styles.keyboardAvoid}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
-          <View style={styles.content}>
-            {/* Header */}
-            <View style={styles.header}>
-              <Text style={styles.title}>Set Up Your Profile</Text>
-              <Text style={styles.subtitle}>
-                Tell us a bit about yourself so others can connect with you
-              </Text>
-            </View>
+    <AuthScreen
+      title="Set up your profile"
+      subtitle="This is how others see you when you share or pray. You can change it later."
+      onBack={navigation.goBack}
+      step={2}
+    >
+      <View style={styles.avatar}>
+        <Avatar name={name} size={t.space[20]} />
+      </View>
 
-            {/* Form */}
-            <View style={styles.form}>
-              {/* Avatar Section */}
-              <View style={styles.avatarSection}>
-                <TouchableOpacity
-                  style={styles.avatarContainer}
-                  onPress={handleImagePicker}
-                  disabled={isLoading}
-                >
-                  {avatar ? (
-                    <Image source={{ uri: avatar }} style={styles.avatar} />
-                  ) : (
-                    <View style={styles.avatarPlaceholder}>
-                      <Ionicons name="camera" size={32} color="#6B7280" />
-                    </View>
-                  )}
-                  <View style={styles.avatarEditButton}>
-                    <Ionicons name="pencil" size={16} color="#FFFFFF" />
-                  </View>
-                </TouchableOpacity>
-                <Text style={styles.avatarHint}>Tap to add a photo</Text>
-              </View>
+      <Input
+        label="Name"
+        value={name}
+        onChangeText={(value) => {
+          setName(value);
+          if (nameError) setNameError(undefined);
+        }}
+        error={nameError}
+        autoCapitalize="words"
+        autoComplete="name"
+        textContentType="name"
+        containerStyle={styles.field}
+      />
+      <Input
+        label="About you (optional)"
+        hint={`${bio.length} of ${MAX_BIO} characters`}
+        value={bio}
+        onChangeText={setBio}
+        multiline
+        maxLength={MAX_BIO}
+        containerStyle={styles.field}
+      />
+      <Input
+        label="City (optional)"
+        hint="Shown on your profile."
+        value={city}
+        onChangeText={setCity}
+        autoCapitalize="words"
+        autoComplete="postal-address-locality"
+        textContentType="addressCity"
+        containerStyle={styles.field}
+      />
 
-              {/* Display Name Input */}
-              <View style={styles.inputContainer}>
-                <Text style={styles.inputLabel}>Display Name *</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.display_name}
-                  onChangeText={(value) => handleInputChange('display_name', value)}
-                  placeholder="How should others see you?"
-                  placeholderTextColor="#9CA3AF"
-                  autoCapitalize="words"
-                  autoCorrect={false}
-                  editable={!isLoading}
-                />
-              </View>
+      {!!formError && <FormMessage message={formError} />}
 
-              {/* Bio Input */}
-              <View style={styles.inputContainer}>
-                <Text style={styles.inputLabel}>Bio (Optional)</Text>
-                <TextInput
-                  style={[styles.input, styles.textArea]}
-                  value={formData.bio}
-                  onChangeText={(value) => handleInputChange('bio', value)}
-                  placeholder="Tell us about yourself..."
-                  placeholderTextColor="#9CA3AF"
-                  multiline
-                  numberOfLines={3}
-                  maxLength={500}
-                  editable={!isLoading}
-                />
-                <Text style={styles.characterCount}>{formData.bio.length}/500</Text>
-              </View>
-
-              {/* Location Input */}
-              <View style={styles.inputContainer}>
-                <Text style={styles.inputLabel}>Location (Optional)</Text>
-                <TextInput
-                  style={styles.input}
-                  value={formData.location_city}
-                  onChangeText={(value) => handleInputChange('location_city', value)}
-                  placeholder="City, State"
-                  placeholderTextColor="#9CA3AF"
-                  autoCapitalize="words"
-                  autoCorrect={false}
-                  editable={!isLoading}
-                />
-              </View>
-
-              {/* Error Message */}
-              {error && (
-                <View style={styles.errorContainer}>
-                  <Ionicons name="alert-circle" size={16} color="theme.colors.error[700]" />
-                  <Text style={styles.errorText}>{error}</Text>
-                </View>
-              )}
-
-              {/* Continue Button */}
-              <TouchableOpacity
-                style={[styles.continueButton, isLoading && styles.continueButtonDisabled]}
-                onPress={handleContinue}
-                disabled={isLoading}
-              >
-                {isLoading ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <Text style={styles.continueButtonText}>Continue</Text>
-                )}
-              </TouchableOpacity>
-
-              {/* Skip Button */}
-              <TouchableOpacity
-                style={styles.skipButton}
-                onPress={handleSkip}
-                disabled={isLoading}
-              >
-                <Text style={styles.skipButtonText}>Skip for now</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      <Button label="Continue" onPress={submit} loading={saving} />
+    </AuthScreen>
   );
 };
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  keyboardAvoid: {
-    flex: 1,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  content: {
-    paddingHorizontal: 24,
-    paddingVertical: 20,
-  },
-  header: {
-    marginTop: 40,
-    marginBottom: 40,
-    alignItems: 'center',
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#111827',
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  subtitle: {
-    fontSize: 16,
-    color: '#6B7280',
-    textAlign: 'center',
-    lineHeight: 24,
-  },
-  form: {
-    marginBottom: 20,
-  },
-  avatarSection: {
-    alignItems: 'center',
-    marginBottom: 32,
-  },
-  avatarContainer: {
-    position: 'relative',
-    marginBottom: 12,
-  },
-  avatar: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-  },
-  avatarPlaceholder: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: '#F3F4F6',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: '#E5E7EB',
-    borderStyle: 'dashed',
-  },
-  avatarEditButton: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#5B21B6',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
-  },
-  avatarHint: {
-    fontSize: 14,
-    color: '#6B7280',
-  },
-  inputContainer: {
-    marginBottom: 20,
-  },
-  inputLabel: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#374151',
-    marginBottom: 8,
-  },
-  input: {
-    height: 56,
-    borderWidth: 1,
-    borderColor: '#D1D5DB',
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    fontSize: 16,
-    color: '#111827',
-    backgroundColor: '#FFFFFF',
-  },
-  textArea: {
-    height: 80,
-    paddingTop: 16,
-    textAlignVertical: 'top',
-  },
-  characterCount: {
-    fontSize: 12,
-    color: '#6B7280',
-    textAlign: 'right',
-    marginTop: 4,
-  },
-  errorContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FEF2F2',
-    padding: 12,
-    borderRadius: 8,
-    marginBottom: 20,
-  },
-  errorText: {
-    fontSize: 14,
-    color: 'theme.colors.error[700]',
-    marginLeft: 8,
-    flex: 1,
-  },
-  continueButton: {
-    height: 56,
-    backgroundColor: '#5B21B6',
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  continueButtonDisabled: {
-    backgroundColor: '#9CA3AF',
-  },
-  continueButtonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  skipButton: {
-    height: 56,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  skipButtonText: {
-    color: '#6B7280',
-    fontSize: 16,
-    fontWeight: '500',
-  },
-});
+const makeStyles = (t: Tokens) =>
+  StyleSheet.create({
+    avatar: {
+      alignItems: 'center',
+      marginBottom: t.space[6],
+    },
+    field: {
+      marginBottom: t.space[5],
+    },
+  });
 
 export default ProfileSetupScreen;

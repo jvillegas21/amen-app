@@ -17,6 +17,8 @@ export interface IAuthService {
     session: Session | null;
   }>;
 
+  resendVerification(email: string): Promise<void>;
+
   signOut(): Promise<void>;
 
   resetPassword(email: string): Promise<void>;

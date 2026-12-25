@@ -54,6 +54,17 @@ export type Database = {
         | 'push_notifications'
         | 'is_verified'
       >;
+      // Owner-only. The same columns on profiles are always empty.
+      profile_private: Table<
+        {
+          id: string;
+          push_token: string | null;
+          push_token_updated_at: string | null;
+          location_lat: number | null;
+          location_lon: number | null;
+        },
+        'push_token' | 'push_token_updated_at' | 'location_lat' | 'location_lon'
+      >;
       prayers: Table<
         // Joined and computed fields are not columns, and would collide with embeds.
         Omit<

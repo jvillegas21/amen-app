@@ -6,6 +6,7 @@ import { profileService } from '@/services/api/profileService';
 import * as AuthSession from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
 import * as Crypto from 'expo-crypto';
+import { AuthFlowError } from './authErrors';
 
 /**
  * Authentication Service Implementation
@@ -30,8 +31,13 @@ class AuthService implements IAuthService {
       throw new Error('Invalid credentials');
     }
 
-    // Get or create user profile
-    const profile = await profileService.getOrCreateProfile(data.user.id, data.user.email);
+    // The session exists now, so a failure here must say what to do next
+    let profile: Profile;
+    try {
+      profile = await profileService.getOrCreateProfile(data.user.id, data.user.email);
+    } catch {
+      throw new AuthFlowError('profile_load_failed', 'Profile could not be loaded');
+    }
 
     return {
       user: data.user,
@@ -61,6 +67,11 @@ class AuthService implements IAuthService {
     if (!data.user) {
       throw new Error('Failed to create account');
     }
+    // With email confirmation on, Supabase answers a taken address with a
+    // made-up user that has no identities, and sends no email
+    if (!data.session && data.user.identities?.length === 0) {
+      throw new AuthFlowError('user_already_exists', 'User already registered');
+    }
 
     return {
       user: data.user,
@@ -69,9 +80,32 @@ class AuthService implements IAuthService {
   }
 
   /**
+   * Send the sign-up confirmation email again
+   */
+  async resendVerification(email: string): Promise<void> {
+    const { error } = await supabase.auth.resend({ type: 'signup', email });
+    if (error) throw error;
+  }
+
+  /**
    * Sign out the current user
    */
   async signOut(): Promise<void> {
+    // The token row is owner-only, so it can only be cleared while signed in.
+    // Signing out must not depend on it, so a failure is only logged.
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session) {
+        const { error: clearError } = await supabase
+          .from('profile_private')
+          .update({ push_token: null, push_token_updated_at: null })
+          .eq('id', session.user.id);
+        if (clearError) throw clearError;
+      }
+    } catch (clearError) {
+      console.error('Could not clear the push token on sign-out:', clearError);
+    }
+
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
   }
@@ -133,8 +167,10 @@ class AuthService implements IAuthService {
     profileLoadFailed: boolean;
   }> {
     const { data: { session }, error } = await supabase.auth.getSession();
-    
-    if (error || !session) {
+
+    // Not the same as signed out: the stored session could not be read or refreshed
+    if (error) throw error;
+    if (!session) {
       return { user: null, session: null, profile: null, profileLoadFailed: false };
     }
 

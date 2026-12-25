@@ -1,0 +1,4 @@
+# Sign-in and onboarding (unit C). One path per line, relative to the project root.
+src/screens/auth
+src/services/auth
+src/store/auth

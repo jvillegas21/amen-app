@@ -73,12 +73,12 @@ class PushNotificationService {
       if (!user) return;
 
       const { error } = await supabase
-        .from('profiles')
-        .update({ 
+        .from('profile_private')
+        .upsert({
+          id: user.id,
           push_token: token,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', user.id);
+          push_token_updated_at: new Date().toISOString(),
+        });
 
       if (error) {
         console.error('Failed to save push token:', error);
