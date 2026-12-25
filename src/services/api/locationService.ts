@@ -326,8 +326,9 @@ class LocationService {
               }
             : {
                 // Sharing is off: hide the location whatever granularity is
-                // still selected, and forget the stored coordinates.
+                // still selected, and forget the stored city and coordinates.
                 location_granularity: 'hidden',
+                location_city: null,
                 location_lat: null,
                 location_lon: null,
                 updated_at: new Date().toISOString(),

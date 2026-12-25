@@ -52,6 +52,18 @@ describe('locationService.updateLocationPreference', () => {
     expect(saved).toMatchObject({ location_lat: null, location_lon: null });
   });
 
+  it('clears the stored city when sharing is off', async () => {
+    const saved = await savedProfile(OFF);
+
+    expect(saved.location_city).toBeNull();
+  });
+
+  it('keeps the stored city while sharing is on', async () => {
+    const saved = await savedProfile({ ...OFF, shareLocation: true });
+
+    expect(saved).not.toHaveProperty('location_city');
+  });
+
   it('clears the coordinates kept in the private table when sharing is off', async () => {
     const queries = await save(OFF);
 

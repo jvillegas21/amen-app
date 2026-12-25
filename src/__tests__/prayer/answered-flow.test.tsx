@@ -389,6 +389,23 @@ describe('comments on a prayer', () => {
     expect(screen.getByDisplayValue('Praying for you.')).toBeTruthy();
   });
 
+  it('says the comment is not allowed when the server refuses it', async () => {
+    // The database refuses a comment by the author of an anonymous prayer
+    mockComments.createComment.mockRejectedValueOnce({
+      code: '42501',
+      message: 'new row violates row-level security policy for table "comments"',
+    });
+    await openPrayer(prayer(), 'user-someone-else');
+
+    fireEvent.changeText(screen.getByLabelText('Add a comment'), 'Praying for you.');
+    fireEvent.press(screen.getByRole('button', { name: 'Post comment' }));
+
+    expect(await screen.findByText("You can't comment on this prayer.")).toBeTruthy();
+    expect(screen.queryByText("Couldn't post your comment. Try again.")).toBeNull();
+    expect(screen.queryByText('Praying for you.')).toBeNull();
+    expect(screen.getByDisplayValue('Praying for you.')).toBeTruthy();
+  });
+
   it('does not show a comment twice when it also arrives live', async () => {
     await openPrayer();
     const live = mockComments.subscribeToComments.mock.calls[0][1];

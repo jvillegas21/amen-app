@@ -229,7 +229,13 @@ export default function PrayerDetailsScreen() {
       scrollViewRef.current?.scrollToEnd({ animated: true });
     } catch (error) {
       console.error('Error submitting comment:', error);
-      setCommentError("Couldn't post your comment. Try again.");
+      // 42501: the database refused it, for example a comment by the author
+      // of an anonymous prayer. Trying again would not help.
+      setCommentError(
+        (error as { code?: string } | null)?.code === '42501'
+          ? "You can't comment on this prayer."
+          : "Couldn't post your comment. Try again."
+      );
     } finally {
       setSubmittingComment(false);
     }
