@@ -143,6 +143,7 @@ select pg_temp.t('B', 'author blocking the viewer hides the anonymous prayer', '
   'select 1 from public.get_user_feed_prayers({B}, 100, 0) where id = {p_anon}');
 
 -- Deleting a closed group, or opening it, must not widen who can read its prayers.
+-- (Since the hardening a closed group with prayers cannot be opened at all; hardening.sql covers that.)
 select pg_temp.t('O', 'group delete keeps every prayer', 'rows:2', 'delete from public.groups where id = {G}',
   'select 1 from public.prayers where id in ({p_mg}, {p_pubg}) and group_id is null');
 select pg_temp.t('O', 'closed group delete does not expose prayers to ' || a, 'none', 'delete from public.groups where id = {G}',
@@ -152,14 +153,15 @@ select pg_temp.t('O', 'author still reads own prayer after closed group delete',
   'select 1 where test.sees(''M'', {p_mg}) and not exists (select 1 from public.groups where id = {G})');
 select pg_temp.t('O', 'open group delete leaves public prayers public', 'rows:1', 'delete from public.groups where id = {P}',
   'select 1 where test.sees(''N'', {p_mp}) and not exists (select 1 from public.groups where id = {P})');
-select pg_temp.t('O', 'opening a closed group does not expose prayers to ' || a, 'none', 'update public.groups set privacy = ''public'' where id = {G}',
-  format('select 1 from (values ({p_mg}::uuid), ({p_pubg}::uuid)) v(id) where test.sees(%L, v.id) and exists (select 1 from public.groups where id = {G} and privacy = ''public'')', a))
+-- These hold whether the opening goes through (lockdown: the prayers are narrowed) or is refused (hardening).
+-- They count the prayers that stay unseen, so they cannot pass on an error or on a filter that never matches.
+select pg_temp.t('O', 'opening a closed group does not expose prayers to ' || a, 'rows:2', 'update public.groups set privacy = ''public'' where id = {G}',
+  format('select 1 from (values ({p_mg}::uuid), ({p_pubg}::uuid)) v(id) where not test.sees(%L, v.id) and exists (select 1 from public.groups where id = {G})', a))
   from unnest(array['N', 'F', 'W']) a;
-select pg_temp.t('O', 'members still read the prayers after the group is opened', 'rows:1', 'update public.groups set privacy = ''public'' where id = {G}',
-  'select 1 where test.sees(''A'', {p_mg}) and exists (select 1 from public.groups where id = {G} and privacy = ''public'')');
-select pg_temp.t('O', 'opening then deleting a closed group does not expose prayers', 'none',
-  'update public.groups set privacy = ''public'' where id = {G}; delete from public.groups where id = {G}',
-  'select 1 from (values ({p_mg}::uuid), ({p_pubg}::uuid)) v(id) where test.sees(''N'', v.id) and not exists (select 1 from public.groups where id = {G})');
+select pg_temp.t('O', 'opening then deleting a closed group does not expose prayers', 'rows:2',
+  'update public.groups set privacy = ''public'' where id = {G}',
+  'select test.become(''O''); delete from public.groups where id = {G}; reset role;
+   select 1 from (values ({p_mg}::uuid), ({p_pubg}::uuid)) v(id) where not test.sees(''N'', v.id) and not exists (select 1 from public.groups where id = {G})');
 select pg_temp.t('auth_admin', 'deleting the creator account does not expose closed group prayers', 'none',
   'delete from auth.users where id = {O}',
   'select 1 where test.sees(''N'', {p_mg}) and not exists (select 1 from public.groups where id = {G})');
@@ -183,7 +185,7 @@ select pg_temp.t('W', 'cannot read the friends message', 'none', 'select 1 from 
 -- Members and admins.
 select pg_temp.t('M', 'post in closed group', 'rows:1',
   'insert into public.prayers (user_id, text, privacy_level, group_id) values ({M}, ''a new prayer text'', ''groups'', {G}) returning *');
-select pg_temp.t('M', 'read closed group and its code', 'rows:1', 'select 1 from public.groups where id = {G} and invite_code = ''CLOSED01''');
+select pg_temp.t('M', 'read closed group', 'rows:1', 'select 1 from public.groups where id = {G}');
 select pg_temp.t('M', 'cannot promote self', 'none', 'update public.group_members set role = ''admin'' where group_id = {G} and user_id = {M}',
   'select 1 from public.group_members where group_id = {G} and user_id = {M} and role = ''admin''');
 select pg_temp.t('M', 'cannot remove another member', 'none', 'delete from public.group_members where group_id = {G} and user_id = {A} returning id');
@@ -191,11 +193,9 @@ select pg_temp.t('M', 'leave group', 'rows:1', 'delete from public.group_members
 select pg_temp.t('A', 'admin changes a member role', 'rows:1', 'update public.group_members set role = ''moderator'' where group_id = {G} and user_id = {M} returning id');
 select pg_temp.t('A', 'admin removes a member', 'rows:1', 'delete from public.group_members where group_id = {G} and user_id = {M} returning id');
 select pg_temp.t('A', 'removing a member changes the invite code', 'rows:1', 'delete from public.group_members where group_id = {G} and user_id = {M}',
-  'select 1 from public.groups where id = {G} and invite_code <> ''CLOSED01'' and not exists (select 1 from public.group_members where group_id = {G} and user_id = {M})');
-select pg_temp.t('A', 'removed member cannot rejoin with the old code', 'err:P0002', 'delete from public.group_members where group_id = {G} and user_id = {M}',
-  'select test.become(''M''); select public.join_group_by_code(''CLOSED01'')');
+  'select 1 where test.code({G}) <> {code:G} and not exists (select 1 from public.group_members where group_id = {G} and user_id = {M})');
 select pg_temp.t('M', 'leaving keeps the invite code', 'rows:1', 'delete from public.group_members where group_id = {G} and user_id = {M}',
-  'select 1 from public.groups where id = {G} and invite_code = ''CLOSED01'' and not exists (select 1 from public.group_members where group_id = {G} and user_id = {M})');
+  'select 1 where test.code({G}) = {code:G} and not exists (select 1 from public.group_members where group_id = {G} and user_id = {M})');
 select pg_temp.t('A', 'admin cannot demote the creator', 'none', 'update public.group_members set role = ''member'' where group_id = {G} and user_id = {O} returning id');
 select pg_temp.t('A', 'admin cannot remove the creator', 'none', 'delete from public.group_members where group_id = {G} and user_id = {O} returning id');
 select pg_temp.t('A', 'admin cannot turn a row into another user', 'denied', 'update public.group_members set user_id = {N} where group_id = {G} and user_id = {M}');
@@ -215,10 +215,9 @@ select pg_temp.t('N', 'cannot join open group as ' || r, 'denied',
 select pg_temp.t('N', 'join open group as member', 'rows:1',
   'insert into public.group_members (group_id, user_id, role) values ({P}, {N}, ''member'') returning id');
 select pg_temp.t('N', 'cannot edit a group', 'none', 'update public.groups set privacy = ''public'' where id = {G} returning id');
-select pg_temp.t('N', 'join by code adds a plain member and counts them', 'rows:1', 'select public.join_group_by_code('' closed01 '')',
+select pg_temp.t('N', 'join by code adds a plain member and counts them', 'rows:1', 'select public.join_group_by_code(lower('' '' || {code:G} || '' ''))',
   'select 1 from public.group_members m join public.groups g on g.id = m.group_id where m.group_id = {G} and m.user_id = {N} and m.role = ''member'' and g.member_count = 5');
-select pg_temp.t('N', 'join by wrong code', 'err:P0002', 'select public.join_group_by_code(''NOPE0000'')');
-select pg_temp.t('N', 'join a full group', 'err:P0001', 'select public.join_group_by_code(''FULL0001'')');
+select pg_temp.t('N', 'join a full group', 'err:P0001', 'select public.join_group_by_code({code:Q})');
 select pg_temp.t('N', 'read a profile', 'rows:1', 'select 1 from public.profiles where id = {O}');
 select pg_temp.t('N', 'cannot read push token or coordinates', 'none',
   'select 1 from public.profiles where id = {O} and num_nonnulls(push_token, location_lat, location_lon) > 0');

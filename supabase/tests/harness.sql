@@ -8,16 +8,30 @@ create table test.ids (name text primary key, id uuid not null default gen_rando
 -- creator, N stranger, B blocked by O, S signed up but without a profile yet.
 insert into test.ids (name) values ('O'), ('F'), ('W'), ('M'), ('A'), ('N'), ('B'), ('S'), ('NEW'),
   ('G'), ('P'), ('Q'), ('p_pub'), ('p_fri'), ('p_grp'), ('p_pri'), ('p_anon'), ('p_pubg'),
-  ('p_mg'), ('p_mp'), ('p_b'), ('p_new'), ('p_afri'), ('p_agrp'), ('t1'), ('dm_f'), ('n1'), ('st_priv'), ('st_pub'), ('cat'), ('faq'), ('art');
+  ('p_mg'), ('p_mp'), ('p_b'), ('p_new'), ('p_afri'), ('p_agrp'), ('p_hid'), ('p_prec'), ('t1'), ('dm_f'), ('n1'), ('st_priv'), ('st_pub'), ('cat'), ('faq'), ('art');
 
 create table test.results (seq serial, phase text, suite text, actor text, name text, ok boolean, detail text);
 
--- Replaces {name} with that id as a quoted literal.
+-- The invite code of a group wherever the schema keeps it.
+create function test.code(g uuid) returns text language plpgsql as $$
+declare c text;
+begin
+  if to_regclass('private.group_codes') is not null then
+    execute 'select invite_code from private.group_codes where group_id = $1' into c using g;
+    return c;
+  end if;
+  return (select invite_code from public.groups where id = g);
+end $$;
+
+-- Replaces {name} with that id as a quoted literal, and {code:G} with the current invite code of group G.
 create function test.sub(s text) returns text language plpgsql as $$
 declare r record;
 begin
   for r in select name, id from test.ids loop
     s := replace(s, '{' || r.name || '}', quote_literal(r.id));
+    if r.name in ('G', 'P', 'Q') then
+      s := replace(s, '{code:' || r.name || '}', quote_nullable(test.code(r.id)));
+    end if;
   end loop;
   return s;
 end $$;
@@ -31,6 +45,8 @@ begin
     claims := '{}'; db_role := 'supabase_auth_admin';
   elsif actor = 'postgres' then
     claims := '{}'; db_role := 'postgres';
+  elsif actor = 'service' then
+    claims := '{"role":"service_role"}'; db_role := 'service_role';
   else
     claims := jsonb_build_object('role', 'authenticated', 'sub', (select id from test.ids where name = actor));
     db_role := 'authenticated';
@@ -90,6 +106,28 @@ begin
   return seen;
 end $$;
 
+-- True when the actor can read the prayer after trying to join the group directly.
+create function test.sees_after_joining(actor text, grp uuid, prayer uuid) returns boolean language plpgsql as $$
+declare uid uuid := (select id from test.ids where name = actor); prior text := current_user;
+begin
+  perform test.become(actor);
+  begin
+    insert into public.group_members (group_id, user_id, role) values (grp, uid, 'member');
+  exception when insufficient_privilege or unique_violation then null;
+  end;
+  execute format('set local role %I', prior);
+  return test.sees(actor, prayer);
+end $$;
+
+-- True when no row of the hardening's private tables points at an account or a group that is gone.
+create function test.no_orphans() returns boolean language plpgsql as $$
+begin
+  return not exists (select 1 from private.removed_members r
+      where r.user_id not in (select id from public.profiles) or r.group_id not in (select id from public.groups))
+    and not exists (select 1 from private.group_codes c where c.group_id not in (select id from public.groups))
+    and not exists (select 1 from private.invite_attempts a where a.user_id not in (select id from auth.users));
+end $$;
+
 -- The push token wherever the schema keeps it.
 create function test.stored_token(uid uuid) returns text language plpgsql as $$
 declare t text;
@@ -137,6 +175,11 @@ begin
       ({p_b}, {B}, 'Blocked user public prayer', 'public', null, false, '{}', null, null),
       ({p_afri}, {O}, 'Owner anonymous friends prayer', 'friends', null, true, '{}', null, null),
       ({p_agrp}, {M}, 'Member anonymous group prayer', 'groups', {G}, true, '{}', null, null);
+    -- Written before the lockdown, so nothing has rounded or cleared these locations yet.
+    update public.prayers set location_city = 'Newark' where id = {p_anon};
+    insert into public.prayers (id, user_id, text, privacy_level, location_city, location_lat, location_lon, location_granularity) values
+      ({p_hid}, {W}, 'Follower prayer with a hidden location', 'private', 'Trenton', 40.123456, -74.654321, 'hidden'),
+      ({p_prec}, {W}, 'Follower prayer with a precise location', 'private', 'Trenton', 40.123456, -74.654321, 'precise');
     insert into public.comments (prayer_id, user_id, text)
       select id, {O}, 'owner comment' from test.ids where name in ('p_pub', 'p_fri', 'p_grp', 'p_pri', 'p_anon', 'p_pubg');
     insert into public.comments (prayer_id, user_id, text) values ({p_pub}, {B}, 'blocked comment'), ({p_pub}, {F}, 'friend comment'),
