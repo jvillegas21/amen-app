@@ -5,6 +5,7 @@ import { prayerService } from '@/services/api/prayerService';
 import { commentService } from '@/services/api/commentService';
 import { prayerRealtimeService } from '@/services/realtime/prayerRealtimeService';
 import { offlineService } from '@/services/offline/offlineService';
+import { isAnonymousPrayer } from '@/components/prayer/PrayerCard';
 
 /**
  * Prayer Store Interface
@@ -48,6 +49,8 @@ interface PrayerState {
     prayerId: string,
     testimony?: string
   ) => Promise<{ testimony?: Comment; testimonyFailed: boolean }>;
+  /** Forgets everything that belongs to the signed-in user. Call on sign-out. */
+  reset: () => void;
   clearError: () => void;
   setLoading: (loading: boolean) => void;
   
@@ -407,12 +410,9 @@ export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
       
       if (isOnline) {
         // Online: Make API call
-        console.log('Making API call for prayer interaction:', prayerId, type);
         await prayerService.interactWithPrayer(prayerId, { type });
-        console.log('API call completed successfully');
       } else {
         // Offline: Queue action for later sync
-        console.log('Offline mode - queuing action');
         await offlineService.queueAction({
           type: 'INTERACT_PRAYER',
           data: {
@@ -445,8 +445,9 @@ export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
     )?.status;
 
     setStatus('answered');
+    let saved: Prayer;
     try {
-      await prayerService.updatePrayer(prayerId, { status: 'answered' });
+      saved = await prayerService.updatePrayer(prayerId, { status: 'answered' });
     } catch (error) {
       // Not saved, or not known to be saved: show the prayer as it was. Saving
       // again is safe, because it sets the same status.
@@ -454,13 +455,31 @@ export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
       throw error;
     }
 
-    if (!testimony) return { testimonyFailed: false };
+    // A comment carries its author's name, which would unmask an anonymous prayer
+    if (!testimony || isAnonymousPrayer(saved)) return { testimonyFailed: false };
     try {
       const comment = await commentService.createComment({ prayer_id: prayerId, text: testimony });
       return { testimony: comment, testimonyFailed: false };
     } catch {
       return { testimonyFailed: true };
     }
+  },
+
+  reset: () => {
+    // A feed still loading belongs to the user who is leaving
+    latestFeedRequest++;
+    get().unsubscribeFromRealtime();
+    set({
+      prayers: [],
+      deletingPrayerIds: new Set<string>(),
+      isLoading: false,
+      isRefreshing: false,
+      hasMore: true,
+      currentPage: 1,
+      error: null,
+      feedError: null,
+      loadedFeed: null,
+    });
   },
 
   // Clear Error

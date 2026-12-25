@@ -69,7 +69,8 @@ const EditPrayerScreen: React.FC<MainStackScreenProps<'EditPrayer'>> = ({ naviga
       is_anonymous: values.isAnonymous,
       tags: values.category ? [values.category] : [],
       images: values.images,
-      location_city: values.city ?? undefined,
+      // Null, not undefined: a key that is left out keeps the stored city
+      location_city: values.city,
       location_granularity: values.city ? 'city' : 'hidden',
     });
 

@@ -295,6 +295,10 @@ export default function PrayerDetailsScreen() {
     );
   }
 
+  const anonymous = isAnonymousPrayer(prayer);
+  // The owner's name on a comment would undo the anonymity of the prayer
+  const ownAnonymous = isOwner && anonymous;
+
   return (
     <KeyboardAvoidingView
       style={styles.screen}
@@ -353,55 +357,66 @@ export default function PrayerDetailsScreen() {
               No comments yet. A few words of encouragement go a long way.
             </AppText>
           ) : (
-            comments.map((comment) => (
-              <View key={comment.id} style={styles.comment}>
-                <Avatar uri={comment.user?.avatar_url} name={comment.user?.display_name} size={32} />
-                <View style={styles.commentBody}>
-                  <View style={styles.commentHeader}>
-                    <AppText variant="labelStrong" numberOfLines={1} style={styles.commentAuthor}>
-                      {comment.user?.display_name || 'Someone'}
-                    </AppText>
-                    <AppText variant="caption" color="textTertiary">
-                      {formatDistanceToNow(new Date(comment.created_at), { addSuffix: true })}
-                    </AppText>
+            comments.map((comment) => {
+              // A comment by the author of an anonymous prayer would name them
+              const masked = anonymous && !!prayer.user_id && comment.user_id === prayer.user_id;
+              return (
+                <View key={comment.id} style={styles.comment}>
+                  <Avatar
+                    uri={masked ? null : comment.user?.avatar_url}
+                    name={masked ? null : comment.user?.display_name}
+                    size={32}
+                  />
+                  <View style={styles.commentBody}>
+                    <View style={styles.commentHeader}>
+                      <AppText variant="labelStrong" numberOfLines={1} style={styles.commentAuthor}>
+                        {masked ? 'Anonymous' : comment.user?.display_name || 'Someone'}
+                      </AppText>
+                      <AppText variant="caption" color="textTertiary">
+                        {formatDistanceToNow(new Date(comment.created_at), { addSuffix: true })}
+                      </AppText>
+                    </View>
+                    <AppText>{comment.text}</AppText>
                   </View>
-                  <AppText>{comment.text}</AppText>
                 </View>
-              </View>
-            ))
+              );
+            })
           )}
         </View>
       </ScrollView>
 
       <View style={[styles.composer, { paddingBottom: insets.bottom + t.space[3] }]}>
-        <Input
-          ref={commentInputRef}
-          label="Add a comment"
-          value={newComment}
-          onChangeText={(text) => {
-            setNewComment(text);
-            if (commentError) setCommentError(null);
-          }}
-          placeholder="Write an encouragement"
-          maxLength={500}
-          returnKeyType="send"
-          onSubmitEditing={handleSubmitComment}
-          error={commentError}
-          hint={
-            isOwner && isAnonymousPrayer(prayer)
-              ? 'Your comments show your name, even on your anonymous prayer.'
-              : undefined
-          }
-          containerStyle={styles.composerInput}
-        />
-        <IconButton
-          icon="send"
-          filled
-          accessibilityLabel="Post comment"
-          disabled={!newComment.trim() || submittingComment}
-          onPress={handleSubmitComment}
-          style={styles.send}
-        />
+        {ownAnonymous ? (
+          <AppText variant="label" color="textSecondary" style={styles.composerInput}>
+            You can&apos;t comment on your own anonymous prayer. A comment would show your name.
+          </AppText>
+        ) : (
+          <>
+            <Input
+              ref={commentInputRef}
+              label="Add a comment"
+              value={newComment}
+              onChangeText={(text) => {
+                setNewComment(text);
+                if (commentError) setCommentError(null);
+              }}
+              placeholder="Write an encouragement"
+              maxLength={500}
+              returnKeyType="send"
+              onSubmitEditing={handleSubmitComment}
+              error={commentError}
+              containerStyle={styles.composerInput}
+            />
+            <IconButton
+              icon="send"
+              filled
+              accessibilityLabel="Post comment"
+              disabled={!newComment.trim() || submittingComment}
+              onPress={handleSubmitComment}
+              style={styles.send}
+            />
+          </>
+        )}
       </View>
 
       <ActionSheet
@@ -416,7 +431,7 @@ export default function PrayerDetailsScreen() {
         // One sheet at a time: the celebration opens when this one has gone
         onClosed={() => setCelebrating(!!answered.current)}
         onConfirm={handleMarkAnswered}
-        anonymous={isAnonymousPrayer(prayer)}
+        anonymous={anonymous}
       />
       <AnsweredCelebration
         visible={celebrating}

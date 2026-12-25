@@ -15,11 +15,19 @@ export interface MarkAnsweredSheetProps {
    * with what was typed and says so.
    */
   onConfirm: (testimony: string) => Promise<void>;
-  /** The prayer is anonymous, so a testimony would put a name next to it. */
+  /**
+   * The prayer is anonymous. A testimony would put its author's name next to
+   * it, so none is offered and `onConfirm` always gets an empty one.
+   */
   anonymous: boolean;
 }
 
-/** Where the owner of a prayer says it was answered, with an optional testimony. */
+const FAILED = "Couldn't mark this prayer as answered. Nothing was changed. Try again.";
+
+/**
+ * Where the owner of a prayer says it was answered, with an optional
+ * testimony unless the prayer is anonymous.
+ */
 const MarkAnsweredSheet: React.FC<MarkAnsweredSheetProps> = ({
   visible,
   onClose,
@@ -36,7 +44,7 @@ const MarkAnsweredSheet: React.FC<MarkAnsweredSheetProps> = ({
     setSaving(true);
     setFailed(false);
     try {
-      await onConfirm(testimony.trim());
+      await onConfirm(anonymous ? '' : testimony.trim());
     } catch {
       setFailed(true);
     } finally {
@@ -55,21 +63,37 @@ const MarkAnsweredSheet: React.FC<MarkAnsweredSheetProps> = ({
       <AppText color="textSecondary" style={styles.intro}>
         Everyone who can see this prayer will see that it was answered.
       </AppText>
-      <Input
-        label="Your testimony (optional)"
-        value={testimony}
-        onChangeText={setTestimony}
-        placeholder="How did God answer?"
-        multiline
-        maxLength={500}
-        editable={!saving}
-        hint={
-          anonymous
-            ? 'Posted as a comment with your name, even though this prayer is anonymous.'
-            : 'Posted as a comment on this prayer.'
-        }
-        error={failed ? "Couldn't mark this prayer as answered. Nothing was changed. Try again." : null}
-      />
+      {anonymous ? (
+        <>
+          <AppText color="textSecondary">
+            A testimony is posted as a comment and would show your name, so there is none on an
+            anonymous prayer.
+          </AppText>
+          {failed && (
+            <AppText
+              variant="label"
+              color="error"
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              style={styles.error}
+            >
+              {FAILED}
+            </AppText>
+          )}
+        </>
+      ) : (
+        <Input
+          label="Your testimony (optional)"
+          value={testimony}
+          onChangeText={setTestimony}
+          placeholder="How did God answer?"
+          multiline
+          maxLength={500}
+          editable={!saving}
+          hint="Posted as a comment on this prayer."
+          error={failed ? FAILED : null}
+        />
+      )}
       <Button
         label="Yes, it's answered"
         variant="gold"
@@ -86,6 +110,9 @@ const makeStyles = (t: Tokens) =>
   StyleSheet.create({
     intro: {
       marginBottom: t.space[4],
+    },
+    error: {
+      marginTop: t.space[2],
     },
     confirm: {
       marginTop: t.space[4],

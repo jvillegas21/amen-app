@@ -336,6 +336,17 @@ class LocationService {
         .eq('id', userId);
 
       if (error) throw error;
+
+      if (!preference.shareLocation) {
+        // The database keeps coordinates in the owner-only table, and the
+        // write above cannot clear them there: it only ever sees nulls.
+        const { error: privateError } = await supabase
+          .from('profile_private')
+          .update({ location_lat: null, location_lon: null })
+          .eq('id', userId);
+
+        if (privateError) throw privateError;
+      }
     } catch (error) {
       console.error('Error updating location preference:', error);
       throw error;

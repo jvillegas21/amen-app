@@ -3,7 +3,7 @@
  * answered through a sheet, it is saved, and a celebration shows once.
  */
 import React, { ReactNode } from 'react';
-import { AccessibilityInfo, Share } from 'react-native';
+import { AccessibilityInfo, Image, Share } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ToastProvider } from '@/components/ui';
 import { ReducedMotionProvider } from '@/hooks/useReducedMotion';
@@ -103,7 +103,7 @@ const openPrayer = async (stored: Prayer = prayer(), viewer = OWNER) => {
 
 const openSheet = async () => {
   fireEvent.press(screen.getByRole('button', { name: 'Mark as answered' }));
-  await screen.findByLabelText('Your testimony (optional)');
+  await screen.findByRole('button', { name: "Yes, it's answered" });
 };
 
 const confirm = () => fireEvent.press(screen.getByRole('button', { name: "Yes, it's answered" }));
@@ -118,9 +118,10 @@ beforeEach(() => {
 
   // The feed's copy is what the screen shows; a direct read adds nothing here
   mockPrayers.getPrayer.mockRejectedValue(new Error('Prayer not found'));
-  mockPrayers.updatePrayer.mockImplementation(async (_id, updates) => ({
-    ...prayer(),
-    ...updates,
+  // The saved prayer comes back with the anonymity it was stored with
+  mockPrayers.updatePrayer.mockImplementation(async (_id, { status }) => ({
+    ...storedPrayer(),
+    status: status ?? 'open',
   }));
   mockPrayers.interactWithPrayer.mockResolvedValue(undefined);
   mockComments.getPrayerComments.mockResolvedValue([]);
@@ -268,6 +269,71 @@ describe('marking a prayer answered', () => {
   });
 });
 
+describe('marking an anonymous prayer answered', () => {
+  // A testimony is a comment, and a comment carries its author's name
+  it('offers no testimony and posts no comment', async () => {
+    await openPrayer(prayer({ is_anonymous: true }));
+
+    await openSheet();
+    expect(screen.queryByLabelText('Your testimony (optional)')).toBeNull();
+    expect(screen.getByText(/A testimony is posted as a comment and would show your name/)).toBeTruthy();
+    confirm();
+
+    expect(await screen.findByText('Prayer answered')).toBeTruthy();
+    expect(mockPrayers.updatePrayer).toHaveBeenCalledWith('prayer-1', { status: 'answered' });
+    expect(storedPrayer().status).toBe('answered');
+    expect(mockComments.createComment).not.toHaveBeenCalled();
+  });
+
+  it('offers no testimony when the prayer came without the flag', async () => {
+    const unflagged = prayer();
+    delete (unflagged as Partial<Prayer>).is_anonymous;
+    await openPrayer(unflagged);
+
+    await openSheet();
+
+    expect(screen.queryByLabelText('Your testimony (optional)')).toBeNull();
+  });
+
+  it('says so and keeps the sheet when saving fails', async () => {
+    mockPrayers.updatePrayer.mockRejectedValueOnce(new Error('Network request failed'));
+    await openPrayer(prayer({ is_anonymous: true }));
+
+    await openSheet();
+    confirm();
+
+    expect(await screen.findByText(/Couldn't mark this prayer as answered/)).toBeTruthy();
+    expect(storedPrayer().status).toBe('open');
+    expect(screen.queryByText('Prayer answered')).toBeNull();
+    expect(screen.getByRole('button', { name: "Yes, it's answered" })).toBeTruthy();
+  });
+
+  it('posts no testimony from the store either, whatever it is handed', async () => {
+    usePrayerStore.setState({ prayers: [prayer({ is_anonymous: true })] });
+    mockPrayers.updatePrayer.mockResolvedValue(
+      prayer({ is_anonymous: true, status: 'answered' })
+    );
+
+    const result = await usePrayerStore.getState().markPrayerAnswered('prayer-1', TESTIMONY);
+
+    expect(storedPrayer().status).toBe('answered');
+    expect(mockComments.createComment).not.toHaveBeenCalled();
+    expect(result).toEqual({ testimonyFailed: false });
+  });
+
+  it('posts the testimony of a named prayer from the store', async () => {
+    usePrayerStore.setState({ prayers: [prayer()] });
+
+    const result = await usePrayerStore.getState().markPrayerAnswered('prayer-1', TESTIMONY);
+
+    expect(mockComments.createComment).toHaveBeenCalledWith({
+      prayer_id: 'prayer-1',
+      text: TESTIMONY,
+    });
+    expect(result.testimony?.text).toBe(TESTIMONY);
+  });
+});
+
 describe('who can mark a prayer answered', () => {
   it('gives someone else no control', async () => {
     await openPrayer(prayer(), 'user-someone-else');
@@ -333,5 +399,79 @@ describe('comments on a prayer', () => {
     act(() => live(comment('Praying for you.')));
 
     expect(screen.getAllByText('Praying for you.')).toHaveLength(1);
+  });
+
+  describe('on an anonymous prayer', () => {
+    it('gives its owner no way to comment, and says why', async () => {
+      await openPrayer(prayer({ is_anonymous: true }));
+
+      expect(screen.queryByLabelText('Add a comment')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Post comment' })).toBeNull();
+      expect(screen.getByText(/A comment would show your name/)).toBeTruthy();
+    });
+
+    it('gives its owner no way to comment when the prayer came without the flag', async () => {
+      const unflagged = prayer();
+      delete (unflagged as Partial<Prayer>).is_anonymous;
+      await openPrayer(unflagged);
+
+      expect(screen.queryByLabelText('Add a comment')).toBeNull();
+    });
+
+    it('lets everyone else comment', async () => {
+      await openPrayer(prayer({ is_anonymous: true }), 'user-someone-else');
+
+      fireEvent.changeText(screen.getByLabelText('Add a comment'), 'Praying for you.');
+      fireEvent.press(screen.getByRole('button', { name: 'Post comment' }));
+
+      expect(await screen.findByText('Praying for you.')).toBeTruthy();
+      expect(screen.queryByText(/A comment would show your name/)).toBeNull();
+    });
+
+    it('does not put the name or picture of its author on a comment they wrote', async () => {
+      const earlier = comment('Thank you all for praying.');
+      earlier.user = { ...earlier.user!, avatar_url: 'https://example.com/sam.jpg' };
+      mockComments.getPrayerComments.mockResolvedValue([earlier]);
+      await openPrayer(prayer({ is_anonymous: true }));
+
+      expect(await screen.findByText('Thank you all for praying.')).toBeTruthy();
+      expect(screen.queryByText('Sam Rivera')).toBeNull();
+      expect(screen.queryByText('SR', { includeHiddenElements: true })).toBeNull();
+      expect(
+        screen.UNSAFE_queryAllByType(Image).map((image) => image.props.source?.uri)
+      ).not.toContain('https://example.com/sam.jpg');
+    });
+
+    it('keeps the name of anyone else who commented', async () => {
+      const other = comment('Praying with you.');
+      other.user_id = 'user-lee';
+      other.user = { ...other.user!, id: 'user-lee', display_name: 'Lee Park' };
+      mockComments.getPrayerComments.mockResolvedValue([other]);
+      await openPrayer(prayer({ is_anonymous: true }));
+
+      expect(await screen.findByText('Lee Park')).toBeTruthy();
+    });
+  });
+});
+
+describe('praying from the prayer screen', () => {
+  it('counts a double tap once, and holds Save until it is done', async () => {
+    let finish: () => void = () => undefined;
+    mockPrayers.interactWithPrayer.mockReturnValue(
+      new Promise<void>((resolve) => (finish = resolve))
+    );
+    await openPrayer(prayer(), 'user-someone-else');
+
+    fireEvent.press(screen.getByRole('button', { name: 'Pray for this' }));
+    fireEvent.press(screen.getByRole('button', { name: 'You prayed for this' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Save prayer' }));
+
+    await waitFor(() => expect(mockPrayers.interactWithPrayer).toHaveBeenCalledTimes(1));
+    await act(async () => finish());
+
+    expect(mockPrayers.interactWithPrayer).toHaveBeenCalledTimes(1);
+    expect(mockPrayers.interactWithPrayer).toHaveBeenCalledWith('prayer-1', { type: 'PRAY' });
+    expect(storedPrayer().pray_count).toBe(4);
+    expect(storedPrayer().user_interactions?.isSaved).toBe(false);
   });
 });

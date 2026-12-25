@@ -3,6 +3,7 @@
  */
 
 import { Share, Alert, Platform } from 'react-native';
+import { prayerAuthorName } from '@/components/prayer/PrayerCard';
 import { Prayer, BibleStudy } from '@/types/database.types';
 
 export interface ShareContent {
@@ -197,13 +198,18 @@ class SharingService {
    * Format prayer message for sharing
    */
   private formatPrayerMessage(prayer: Prayer): string {
-    const author = prayer.is_anonymous ? 'Anonymous' : prayer.user?.display_name || 'Someone';
-    const location = prayer.location_city ? ` from ${prayer.location_city}` : '';
-    
+    // The same rules as the prayer card: no name unless the prayer is known
+    // to be named, and no city for a hidden location
+    const author = prayerAuthorName(prayer);
+    const location =
+      prayer.location_granularity !== 'hidden' && prayer.location_city
+        ? ` from ${prayer.location_city}`
+        : '';
+
     let message = `Please pray for this request${location}:\n\n`;
     message += `"${prayer.text}"\n\n`;
     message += `- ${author}\n\n`;
-    message += `Join us in prayer on Amenity - a community where faith and support come together.`;
+    message += `Join us in prayer on Amen - a community where faith and support come together.`;
 
     return message;
   }

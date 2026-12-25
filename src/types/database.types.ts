@@ -54,6 +54,17 @@ export type Database = {
         | 'push_notifications'
         | 'is_verified'
       >;
+      // Owner-only columns moved out of profiles (access lockdown migration)
+      profile_private: Table<
+        {
+          id: string;
+          push_token: string | null;
+          push_token_updated_at: string | null;
+          location_lat: number | null;
+          location_lon: number | null;
+        },
+        'push_token' | 'push_token_updated_at' | 'location_lat' | 'location_lon'
+      >;
       prayers: Table<
         // Joined and computed fields are not columns, and would collide with embeds.
         Omit<
@@ -517,7 +528,8 @@ export interface CreatePrayerRequest {
 export interface UpdatePrayerRequest {
   text?: string;
   privacy_level?: 'public' | 'friends' | 'groups' | 'private';
-  location_city?: string;
+  /** Null clears the stored city. */
+  location_city?: string | null;
   location_lat?: number;
   location_lon?: number;
   location_granularity?: 'hidden' | 'city' | 'precise';

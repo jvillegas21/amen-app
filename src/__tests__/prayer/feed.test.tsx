@@ -356,6 +356,27 @@ describe('Home feed', () => {
     expect(await screen.findByRole('button', { name: 'You prayed for this' })).toBeTruthy();
   });
 
+  it('counts a double tap on Pray once', async () => {
+    mockFetch.mockResolvedValue([prayer()]);
+    let finish: () => void = () => undefined;
+    mockInteract.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    renderHome();
+    await screen.findByText('Please pray for my mother.');
+
+    fireEvent.press(screen.getByRole('button', { name: 'Pray for this' }));
+    // The second tap lands while the first is still being saved
+    fireEvent.press(screen.getByRole('button', { name: 'You prayed for this' }));
+
+    await waitFor(() => expect(mockInteract).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId('pray-count')).toHaveTextContent('4');
+
+    await act(async () => finish());
+
+    expect(mockInteract).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('pray-count')).toHaveTextContent('4');
+    expect(screen.getByRole('button', { name: 'You prayed for this' })).toBeTruthy();
+  });
+
   it('takes the prayer back and says so when it could not be saved', async () => {
     mockFetch.mockResolvedValue([prayer()]);
     mockInteract.mockRejectedValue(new Error('Network request failed'));
