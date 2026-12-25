@@ -1,6 +1,6 @@
 import { supabase } from '@/config/supabase';
 
-interface FAQItem {
+export interface FAQItem {
   id: string;
   question: string;
   answer: string;
@@ -9,7 +9,7 @@ interface FAQItem {
   is_helpful?: boolean;
 }
 
-interface HelpCategory {
+export interface HelpCategory {
   id: string;
   title: string;
   description: string;

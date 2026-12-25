@@ -63,26 +63,6 @@ Format as JSON array with fields: title, description, scripture_references, diff
    */
   async generateBibleStudy(suggestion: BibleStudySuggestion, userId: string): Promise<BibleStudy> {
     try {
-      const prompt = `Create a comprehensive Bible study based on this suggestion:
-
-Title: ${suggestion.title}
-Description: ${suggestion.description}
-Scripture References: ${suggestion.scripture_references.join(', ')}
-Difficulty: ${suggestion.difficulty_level}
-Duration: ${suggestion.estimated_duration} minutes
-Topics: ${suggestion.topics.join(', ')}
-
-Create a detailed study that includes:
-1. Introduction and context
-2. Main teaching points (3-5 points)
-3. Scripture analysis for each reference
-4. Practical applications
-5. Discussion questions
-6. Prayer points
-7. Conclusion
-
-Format as Markdown with proper headings and structure. Make it engaging and spiritually enriching.`;
-
       const studyResult = await aiService.generateBibleStudy(
         `${suggestion.title}: ${suggestion.description}`,
         suggestion.topics.join(', ')
@@ -103,13 +83,12 @@ Format as Markdown with proper headings and structure. Make it engaging and spir
         quality_score: 4.5, // Default quality score
         view_count: 0,
         save_count: 0,
-        is_saved: false,
         created_at: new Date().toISOString(),
         user_id: userId,
         ai_model: 'gpt-4-turbo-preview',
         ai_prompt_version: '1.0',
         is_featured: false,
-        prayer_id: null
+        prayer_id: undefined
       };
 
       // Save to database
@@ -219,11 +198,11 @@ Format as Markdown with proper headings and structure. Make it engaging and spir
    */
   async saveStudyForUser(studyId: string, userId: string): Promise<void> {
     const { error } = await supabase
-      .from('studies')
+      .from('saved_studies')
       .insert({
         study_id: studyId,
         user_id: userId,
-      } as any);
+      });
 
     if (error) throw error;
 
@@ -279,7 +258,7 @@ Format as Markdown with proper headings and structure. Make it engaging and spir
    */
   async unsaveStudyForUser(studyId: string, userId: string): Promise<void> {
     const { error } = await supabase
-      .from('studies')
+      .from('saved_studies')
       .delete()
       .eq('study_id', studyId)
       .eq('user_id', userId);

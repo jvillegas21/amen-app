@@ -226,7 +226,7 @@ class PrayerService {
   /**
    * Remove interaction
    */
-  async removeInteraction(prayerId: string, type: string): Promise<void> {
+  async removeInteraction(prayerId: string, type: Interaction['type']): Promise<void> {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
@@ -420,7 +420,7 @@ class PrayerService {
           table: 'interactions',
           filter: `prayer_id=eq.${prayerId}`,
         },
-        async (payload) => {
+        async () => {
           try {
             const interactions = await this.getPrayerInteractionCounts(prayerId);
             callback(interactions);
@@ -442,7 +442,7 @@ class PrayerService {
   /**
    * Share a prayer (record the share interaction)
    */
-  async sharePrayer(prayerId: string, platform: 'facebook' | 'twitter' | 'whatsapp' | 'copy'): Promise<void> {
+  async sharePrayer(prayerId: string, _platform: 'facebook' | 'twitter' | 'whatsapp' | 'copy'): Promise<void> {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {

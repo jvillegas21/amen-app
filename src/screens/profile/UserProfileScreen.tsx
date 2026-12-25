@@ -43,12 +43,12 @@ interface UserProfile {
  * User Profile Screen - View user profile with statistics and management
  * Based on user_profile mockups
  */
-const UserProfileScreen: React.FC<MainStackScreenProps<'UserProfile'>> = ({ navigation, route }) => {
+const UserProfileScreen: React.FC<MainStackScreenProps<'UserProfile'>> = ({ navigation }) => {
   const { user, profile, signOut } = useAuthStore();
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isFollowing, setIsFollowing] = useState(false);
+  const [, setIsFollowing] = useState(false);
 
   useEffect(() => {
     fetchUserProfile();
@@ -83,7 +83,7 @@ const UserProfileScreen: React.FC<MainStackScreenProps<'UserProfile'>> = ({ navi
         supabase
           .from('interactions')
           .select('id', { count: 'exact', head: true })
-          .eq('type', 'praying')
+          .eq('type', 'PRAY')
           .in('prayer_id',
             ((await supabase.from('prayers').select('id').eq('user_id', userId)).data as any[])?.map(p => p.id) || []
           ),

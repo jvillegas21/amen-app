@@ -27,12 +27,11 @@ interface Message {
 /**
  * Group Chat Screen - Group messaging functionality
  */
-const GroupChatScreen: React.FC<MainStackScreenProps<'GroupChat'>> = ({ route, navigation }) => {
-  const { prayerId, groupId } = route.params;
+const GroupChatScreen: React.FC<MainStackScreenProps<'GroupChat'>> = ({ navigation }) => {
   const { profile } = useAuthStore();
   const [messages, setMessages] = useState<Message[]>([]);
   const [newMessage, setNewMessage] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
+  const [, setIsLoading] = useState(true);
 
   useEffect(() => {
     fetchMessages();

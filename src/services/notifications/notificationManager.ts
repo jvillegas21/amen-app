@@ -1,4 +1,6 @@
+import * as Notifications from 'expo-notifications';
 import { useNotificationStore } from '@/store/notification/notificationStore';
+import type { NotificationType } from '@/types/database.types';
 import { pushNotificationService } from './pushNotificationService';
 import { notificationService } from '@/services/api/notificationService';
 import { supabase } from '@/config/supabase';
@@ -64,7 +66,7 @@ class NotificationManager {
   async sendNotification(
     userId: string,
     notification: {
-      type: string;
+      type: NotificationType;
       title: string;
       message: string;
       prayer_id?: string;
@@ -117,7 +119,7 @@ class NotificationManager {
     responderName: string
   ): Promise<void> {
     await this.sendNotification(prayerOwnerId, {
-      type: 'prayer_response',
+      type: 'prayer_prayed_for',
       title: 'Someone prayed for your request',
       message: `${responderName} prayed for your prayer request`,
       prayer_id: prayerId,
@@ -134,7 +136,7 @@ class NotificationManager {
     followerName: string
   ): Promise<void> {
     await this.sendNotification(userId, {
-      type: 'new_follower',
+      type: 'system_announcement',
       title: 'New follower',
       message: `${followerName} started following you`,
       sender_id: followerId,
@@ -170,7 +172,7 @@ class NotificationManager {
     commenterName: string
   ): Promise<void> {
     await this.sendNotification(prayerOwnerId, {
-      type: 'comment',
+      type: 'prayer_commented',
       title: 'New comment on your prayer',
       message: `${commenterName} commented on your prayer request`,
       prayer_id: prayerId,
@@ -199,7 +201,7 @@ class NotificationManager {
       // Send notification to all members
       const notificationPromises = members.map(member =>
         this.sendNotification(member.user_id, {
-          type: 'group_update',
+          type: 'group_prayer_added',
           title: 'Group activity',
           message: `${updaterName} ${updateType} in "${groupName}"`,
           group_id: groupId,
@@ -223,7 +225,7 @@ class NotificationManager {
       'Prayer Reminder',
       `Don't forget to pray: ${prayerText.substring(0, 50)}...`,
       { prayer_id: prayerId, type: 'prayer_reminder' },
-      { date: reminderTime }
+      { type: Notifications.SchedulableTriggerInputTypes.DATE, date: reminderTime }
     );
   }
 

@@ -10,21 +10,13 @@ import { queueRequest, queueHighPriority } from '@/utils/networkQueue';
 const supabaseUrl = Constants.expoConfig?.extra?.supabaseUrl || '';
 const supabaseAnonKey = Constants.expoConfig?.extra?.supabaseAnonKey || '';
 
-// Validate environment variables
-if (!supabaseUrl || !supabaseAnonKey || supabaseUrl === 'YOUR_SUPABASE_URL' || supabaseAnonKey === 'YOUR_SUPABASE_ANON_KEY') {
-  console.error('❌ Supabase credentials not configured properly!');
-  console.error('EXPO_PUBLIC_SUPABASE_URL:', supabaseUrl ? '✓ Set' : '✗ Missing');
-  console.error('EXPO_PUBLIC_SUPABASE_ANON_KEY:', supabaseAnonKey ? '✓ Set' : '✗ Missing');
-  console.error('\n📝 Make sure your .env file exists with:');
-  console.error('   EXPO_PUBLIC_SUPABASE_URL=https://your-project.supabase.co');
-  console.error('   EXPO_PUBLIC_SUPABASE_ANON_KEY=your-anon-key');
-  console.error('\n🔄 After updating .env, restart with: npx expo start --clear');
-  throw new Error('Supabase credentials are required. Please check your .env file.');
-}
-
-console.log('✓ Supabase client initializing...');
-console.log('  URL:', supabaseUrl);
-console.log('  Anon Key:', supabaseAnonKey.substring(0, 20) + '...');
+// App.tsx shows the setup screen instead of the app when this is false
+export const isSupabaseConfigured = Boolean(
+  supabaseUrl &&
+    supabaseAnonKey &&
+    supabaseUrl !== 'YOUR_SUPABASE_URL' &&
+    supabaseAnonKey !== 'YOUR_SUPABASE_ANON_KEY'
+);
 
 // Enhanced fetch with retry logic and request queueing
 const createRobustFetch = () => {
@@ -41,8 +33,6 @@ const createRobustFetch = () => {
     return queueFn(async () => {
       return withRetry(
         async () => {
-          console.log('🌐 Network request:', urlString);
-
           // Properly merge headers (handles both Headers object and plain object)
           const headers = new Headers(options.headers);
           headers.set('Connection', 'keep-alive');
@@ -63,8 +53,6 @@ const createRobustFetch = () => {
             });
 
             clearTimeout(timeoutId);
-
-            console.log('✓ Response status:', response.status, urlString);
             return response;
           } catch (error) {
             clearTimeout(timeoutId);
@@ -86,7 +74,11 @@ const createRobustFetch = () => {
 };
 
 // Create Supabase client with AsyncStorage for React Native
-export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
+// createClient throws on empty values, so unconfigured builds get inert placeholders
+export const supabase = createClient<Database>(
+  isSupabaseConfigured ? supabaseUrl : 'http://localhost:54321',
+  isSupabaseConfigured ? supabaseAnonKey : 'not-configured',
+  {
   auth: {
     storage: AsyncStorage,
     autoRefreshToken: true,
@@ -106,8 +98,6 @@ export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
     },
   },
 });
-
-console.log('✓ Supabase client created successfully');
 
 // Helper function to get the current user
 export const getCurrentUser = async () => {

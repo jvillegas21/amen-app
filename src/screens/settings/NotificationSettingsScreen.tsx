@@ -62,7 +62,7 @@ const DEFAULT_SETTINGS: NotificationSettings = {
   },
 };
 
-interface NotificationSettingsScreenProps extends MainStackScreenProps<'NotificationSettings'> { }
+type NotificationSettingsScreenProps = MainStackScreenProps<'NotificationSettings'>;
 
 const NotificationSettingsScreen: React.FC<NotificationSettingsScreenProps> = ({ navigation }) => {
   const { updateSettings, hasPermission, requestPermissions, error, clearError } = useNotifications();

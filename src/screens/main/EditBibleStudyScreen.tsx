@@ -29,7 +29,6 @@ export const EditBibleStudyScreen: React.FC<MainStackScreenProps<'EditBibleStudy
 
     // Form state
     const [title, setTitle] = useState('');
-    const [description, setDescription] = useState('');
     const [scripture, setScripture] = useState('');
     const [content, setContent] = useState('');
 

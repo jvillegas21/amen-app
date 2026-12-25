@@ -20,7 +20,6 @@ import { useAuthStore } from '@/store/auth/authStore';
 import { useAIIntegration } from '@/hooks/useAIIntegration';
 import { imageUploadService, ImageUploadResult } from '@/services/api/imageUploadService';
 import { Ionicons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { PRAYER_CATEGORIES } from '@/constants/prayerCategories';
 
@@ -35,8 +34,6 @@ const CreatePrayerScreen: React.FC<MainStackScreenProps<'CreatePrayer'>> = ({ na
     suggestions,
     isLoadingSuggestions,
     generateSuggestions,
-    isGeneratingStudy,
-    generateFullStudy,
     isConfigured
   } = useAIIntegration();
 
@@ -46,11 +43,10 @@ const CreatePrayerScreen: React.FC<MainStackScreenProps<'CreatePrayer'>> = ({ na
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [images, setImages] = useState<ImageUploadResult[]>([]);
   const [location, setLocation] = useState<{ city?: string; lat?: number; lon?: number } | null>(null);
-  const [showLocationModal, setShowLocationModal] = useState(false);
   const [showBibleStudyModal, setShowBibleStudyModal] = useState(false);
 
-  const textInputRef = useRef<TextInput>(null);
-  const debounceRef = useRef<NodeJS.Timeout>();
+  const textInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const groupId = route.params?.groupId;
 
@@ -132,7 +128,7 @@ const CreatePrayerScreen: React.FC<MainStackScreenProps<'CreatePrayer'>> = ({ na
           longitude: locationData.coords.longitude,
         });
 
-        const city = reverseGeocode[0]?.city || reverseGeocode[0]?.subregion;
+        const city = reverseGeocode[0]?.city || reverseGeocode[0]?.subregion || undefined;
 
         setLocation({
           city,

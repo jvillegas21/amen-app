@@ -6,11 +6,7 @@ import { BaseRepositoryImpl } from './base.repository';
  * Prayer Repository
  * Handles all prayer-related database operations with optimized queries
  */
-export class PrayerRepository extends BaseRepositoryImpl<Prayer> {
-  constructor() {
-    super('prayers');
-  }
-
+export class PrayerRepository extends BaseRepositoryImpl {
   /**
    * Get prayers with user information and interaction counts in a single query
    * Fixes N+1 query problem by using joins and aggregations
@@ -243,14 +239,33 @@ export class PrayerRepository extends BaseRepositoryImpl<Prayer> {
       throw new Error('Unauthorized: You can only edit your own prayers');
     }
 
-    // Use the base repository update method and then fetch the updated prayer with user data
-    await this.update(prayerId, {
-      ...prayerData,
-      updated_at: new Date().toISOString(),
-    } as any);
+    // Update the row, then fetch the updated prayer with user data
+    await this.executeQuery(
+      () => supabase
+        .from('prayers')
+        .update({ ...prayerData, updated_at: new Date().toISOString() } as any)
+        .eq('id', prayerId)
+        .select()
+        .single(),
+      `update(${prayerId})`
+    );
 
     // Fetch the updated prayer with user information
     return this.getPrayerWithDetails(prayerId, userId) as Promise<Prayer>;
+  }
+
+  /**
+   * Delete record by ID
+   */
+  async delete(id: string): Promise<void> {
+    const { error } = await supabase
+      .from('prayers')
+      .delete()
+      .eq('id', id);
+
+    if (error) {
+      this.handleError(error, `delete(${id})`);
+    }
   }
 
   /**

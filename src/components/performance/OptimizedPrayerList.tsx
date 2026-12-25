@@ -4,21 +4,11 @@
  */
 
 import React, { useCallback, useMemo, memo, useState, useRef } from 'react';
-import {
-  FlatList,
-  View,
-  Text,
-  ActivityIndicator,
-  RefreshControl,
-  StyleSheet,
-  Dimensions,
-  Platform,
-} from 'react-native';
+import { FlatList, View, Text, ActivityIndicator, RefreshControl, StyleSheet, Platform } from 'react-native';
 import { Prayer } from '@/types/database.types';
 import { theme } from '@/theme';
 
 // Constants for optimization
-const WINDOW_SIZE = Dimensions.get('window');
 const ITEM_HEIGHT = 180; // Estimated height for prayer cards
 const INITIAL_NUM_TO_RENDER = 10;
 const MAX_TO_RENDER_PER_BATCH = 5;
@@ -203,7 +193,7 @@ export const OptimizedPrayerList: React.FC<OptimizedPrayerListProps> = memo(({
       keyExtractor={keyExtractor}
       getItemLayout={getItemLayout}
       ListHeaderComponent={ListHeaderComponent}
-      ListFooterComponent={ListFooterComponent}
+      ListFooterComponent={ListFooterComponent ?? undefined}
       ListEmptyComponent={EmptyComponent}
       refreshControl={
         onRefresh ? (

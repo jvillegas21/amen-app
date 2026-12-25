@@ -32,6 +32,7 @@ export interface IAuthService {
     user: User | null;
     session: Session | null;
     profile: Profile | null;
+    profileLoadFailed: boolean;
   }>;
 
   updateProfile(updates: Partial<Profile>): Promise<Profile>;

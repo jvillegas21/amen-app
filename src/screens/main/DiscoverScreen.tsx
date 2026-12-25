@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -11,7 +11,6 @@ import {
 } from 'react-native';
 import { MainTabScreenProps } from '@/types/navigation.types';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuthStore } from '@/store/auth/authStore';
 
 
 interface FeaturedPrayer {
@@ -40,7 +39,6 @@ interface Category {
  * Discover Screen - Content discovery with featured prayers and categories
  */
 const DiscoverScreen: React.FC<MainTabScreenProps<'Discover'>> = ({ navigation }) => {
-  const { profile } = useAuthStore();
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'featured' | 'categories' | 'bible_studies'>('featured');
@@ -263,7 +261,7 @@ const DiscoverScreen: React.FC<MainTabScreenProps<'Discover'>> = ({ navigation }
             </View>
             <TouchableOpacity
               style={styles.bibleStudiesButton}
-              onPress={() => navigation.navigate('BibleStudyList', {})}
+              onPress={() => navigation.navigate('BibleStudyList')}
               activeOpacity={0.7}
             >
               <View style={styles.bibleStudiesButtonContent}>

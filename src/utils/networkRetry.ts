@@ -105,7 +105,7 @@ export async function withRetry<T>(
 
       console.warn(
         `⚠️ Request failed (attempt ${attempt}/${opts.maxRetries + 1}), retrying in ${delay}ms...`,
-        error?.message || error
+        error instanceof Error ? error.message : error
       );
 
       opts.onRetry(error, attempt);

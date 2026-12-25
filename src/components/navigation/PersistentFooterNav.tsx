@@ -31,11 +31,11 @@ const PersistentFooterNav: React.FC<PersistentFooterNavProps> = ({ activeTab, na
   const insets = useSafeAreaInsets();
 
   const tabs = useMemo(() => ([
-    { key: 'Home' as const, label: 'Home', activeIcon: 'home', inactiveIcon: 'home-outline' },
-    { key: 'Discover' as const, label: 'Discover', activeIcon: 'compass', inactiveIcon: 'compass-outline' },
+    { key: 'Home' as const, label: 'Home', activeIcon: 'home' as const, inactiveIcon: 'home-outline' as const },
+    { key: 'Discover' as const, label: 'Discover', activeIcon: 'compass' as const, inactiveIcon: 'compass-outline' as const },
     { key: 'Create' as const, label: 'Create', isCreate: true },
-    { key: 'Groups' as const, label: 'Groups', activeIcon: 'people', inactiveIcon: 'people-outline' },
-    { key: 'Profile' as const, label: 'Profile', activeIcon: 'person', inactiveIcon: 'person-outline' },
+    { key: 'Groups' as const, label: 'Groups', activeIcon: 'people' as const, inactiveIcon: 'people-outline' as const },
+    { key: 'Profile' as const, label: 'Profile', activeIcon: 'person' as const, inactiveIcon: 'person-outline' as const },
   ]), []);
 
   const handleNavigate = useCallback((targetTab: keyof MainTabParamList) => {

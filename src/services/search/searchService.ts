@@ -7,7 +7,7 @@ import { Prayer, Profile, Group } from '@/types/database.types';
 
 export interface SearchFilters {
   // Prayer filters
-  prayerStatus?: 'open' | 'answered' | 'expired';
+  prayerStatus?: 'open' | 'answered' | 'closed';
   prayerPrivacy?: 'public' | 'friends' | 'groups' | 'private';
   prayerCategory?: string;
   prayerTags?: string[];
@@ -165,7 +165,13 @@ class SearchService {
     if (error) throw error;
 
     return {
-      data: data || [],
+      // Embedded counts arrive as [{ count }]
+      data: (data || []).map(({ interaction_count, comment_count, user_interaction, ...prayer }) => ({
+        ...prayer,
+        pray_count: interaction_count?.[0]?.count ?? 0,
+        comment_count: comment_count?.[0]?.count ?? 0,
+        user_interaction: user_interaction?.[0],
+      })),
       total: count || 0,
       page,
       limit,
@@ -192,7 +198,7 @@ class SearchService {
 
     // Apply text search
     if (query) {
-      queryBuilder = queryBuilder.or(`display_name.ilike.%${query}%,username.ilike.%${query}%,bio.ilike.%${query}%`);
+      queryBuilder = queryBuilder.or(`display_name.ilike.%${query}%,bio.ilike.%${query}%`);
     }
 
     // Apply filters
@@ -201,7 +207,7 @@ class SearchService {
     }
 
     if (filters.userLocation) {
-      queryBuilder = queryBuilder.eq('location', filters.userLocation);
+      queryBuilder = queryBuilder.eq('location_city', filters.userLocation);
     }
 
     // Apply sorting
@@ -250,7 +256,7 @@ class SearchService {
       .select(`
         *,
         member_count:group_members(count),
-        owner:profiles!owner_id(*)
+        creator:profiles!creator_id(*)
       `, { count: 'exact' });
 
     // Apply text search
@@ -260,11 +266,11 @@ class SearchService {
 
     // Apply filters
     if (filters.groupPrivacy) {
-      queryBuilder = queryBuilder.eq('privacy_level', filters.groupPrivacy);
+      queryBuilder = queryBuilder.eq('privacy', filters.groupPrivacy);
     }
 
     if (filters.groupCategory) {
-      queryBuilder = queryBuilder.eq('category', filters.groupCategory);
+      queryBuilder = queryBuilder.contains('tags', [filters.groupCategory]);
     }
 
     if (filters.groupSize) {
@@ -336,8 +342,8 @@ class SearchService {
       // Search users
       const { data: users } = await supabase
         .from('profiles')
-        .select('id, display_name, username')
-        .or(`display_name.ilike.%${query}%,username.ilike.%${query}%`)
+        .select('id, display_name')
+        .ilike('display_name', `%${query}%`)
         .limit(3);
 
       users?.forEach(user => {
@@ -345,7 +351,7 @@ class SearchService {
           id: user.id,
           type: 'user',
           title: user.display_name,
-          subtitle: `@${user.username}`,
+          subtitle: 'Member',
           relevance: 0.8,
         });
       });
@@ -448,14 +454,7 @@ class SearchService {
     locations: string[];
   }> {
     try {
-      const [categories, tags, locations] = await Promise.all([
-        // Get categories
-        supabase
-          .from('prayers')
-          .select('category')
-          .not('category', 'is', null)
-          .limit(100),
-        
+      const [tags, locations] = await Promise.all([
         // Get popular tags
         supabase
           .from('prayers')
@@ -471,11 +470,6 @@ class SearchService {
           .limit(100),
       ]);
 
-      const categorySet = new Set<string>();
-      categories.data?.forEach(prayer => {
-        if (prayer.category) categorySet.add(prayer.category);
-      });
-
       const tagSet = new Set<string>();
       tags.data?.forEach(prayer => {
         prayer.tags?.forEach((tag: string) => tagSet.add(tag));
@@ -487,7 +481,8 @@ class SearchService {
       });
 
       return {
-        categories: Array.from(categorySet).sort(),
+        // Prayers have no category column; categories are stored as tags.
+        categories: [],
         tags: Array.from(tagSet).sort(),
         locations: Array.from(locationSet).sort(),
       };

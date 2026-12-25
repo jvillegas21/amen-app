@@ -46,7 +46,7 @@ const CreateEventScreen: React.FC<MainStackScreenProps<'CreateEvent'>> = ({ navi
     meetingLink: '',
   });
 
-  const textInputRef = useRef<TextInput>(null);
+  const textInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   const handleInputChange = (field: string, value: string | boolean | number) => {
     setFormData(prev => ({

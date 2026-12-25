@@ -59,6 +59,7 @@ describe('AIService', () => {
       (fetch as jest.Mock).mockResolvedValueOnce({
         ok: false,
         status: 401,
+        text: () => Promise.resolve('Unauthorized'),
       });
 
       const result = await aiService.generatePrayerSuggestions('test prayer');

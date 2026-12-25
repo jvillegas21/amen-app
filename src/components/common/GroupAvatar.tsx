@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Image, StyleSheet, ViewStyle } from 'react-native';
+import { View, Image, StyleSheet, ViewStyle, ImageStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 interface GroupAvatarProps {
@@ -30,7 +30,7 @@ const GroupAvatar: React.FC<GroupAvatarProps> = ({
             height: avatarSize,
             borderRadius: avatarSize / 2,
           },
-          style,
+          style as ImageStyle,
         ]}
         onError={() => {
           // If image fails to load, we'll show the placeholder

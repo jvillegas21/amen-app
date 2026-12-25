@@ -5,7 +5,7 @@
 
 import { supabase } from '@/config/supabase';
 import { aiService } from '@/services/aiService';
-import { Prayer, BibleStudy } from '@/types/database.types';
+import { BibleStudy } from '@/types/database.types';
 
 interface StudySuggestion {
   id: string;
@@ -29,7 +29,6 @@ interface GenerateStudyResponse {
 
 class AIIntegrationService {
   private suggestionCache = new Map<string, StudySuggestion[]>();
-  private readonly CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
 
   /**
    * Generate Bible study suggestions based on prayer text

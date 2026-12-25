@@ -13,13 +13,11 @@ import {
   ScrollView,
   Image,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MainStackScreenProps } from '@/types/navigation.types';
 import { useAuthStore } from '@/store/auth/authStore';
 import { groupService } from '@/services/api/groupService';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { layout } from '@/theme/spacing';
 
 /**
  * Create Group Screen - Group creation with privacy settings
@@ -27,7 +25,6 @@ import { layout } from '@/theme/spacing';
  */
 const CreateGroupScreen: React.FC<MainStackScreenProps<'CreateGroup'>> = ({ navigation }) => {
   useAuthStore();
-  const insets = useSafeAreaInsets();
   
   const [formData, setFormData] = useState({
     name: '',
@@ -91,7 +88,7 @@ const CreateGroupScreen: React.FC<MainStackScreenProps<'CreateGroup'>> = ({ navi
       const groupData = {
         name: formData.name.trim(),
         description: formData.description.trim() || undefined,
-        privacy_level: formData.privacy,
+        privacy: formData.privacy,
         avatar_url: avatar || undefined,
         tags: [], // TODO: Add tag selection
       };

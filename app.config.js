@@ -1,5 +1,3 @@
-require('dotenv').config();
-
 module.exports = {
   expo: {
     name: 'Amen - Prayer Community',
@@ -8,7 +6,6 @@ module.exports = {
     orientation: 'portrait',
     icon: './assets/icon.png',
     userInterfaceStyle: 'light',
-    newArchEnabled: false,
     entryPoint: './index.js',
     description:
       'A community-driven prayer app where users can share prayer requests, support each other, and build meaningful connections through faith. Join groups, share prayers, and discover the power of collective prayer.',
@@ -18,7 +15,6 @@ module.exports = {
     experiments: {
       typedRoutes: false,
     },
-    sdkVersion: '54.0.0',
     splash: {
       image: './assets/splash-icon.png',
       resizeMode: 'contain',
@@ -26,7 +22,6 @@ module.exports = {
     },
     ios: {
       supportsTablet: true,
-      newArchEnabled: false,
       jsEngine: 'hermes',
       bundleIdentifier: 'com.amen.prayer.app',
       buildNumber: '1',
@@ -66,9 +61,7 @@ module.exports = {
         foregroundImage: './assets/adaptive-icon.png',
         backgroundColor: '#ffffff',
       },
-      edgeToEdgeEnabled: true,
       predictiveBackGestureEnabled: false,
-      newArchEnabled: false,
       jsEngine: 'hermes',
       package: 'com.amen.prayer.app',
       versionCode: 1,
@@ -102,38 +95,10 @@ module.exports = {
     },
     plugins: [
       [
-        'expo-build-properties',
-        {
-          ios: {
-            newArchEnabled: false,
-          },
-          android: {
-            newArchEnabled: false,
-          },
-        },
-      ],
-      [
         'expo-location',
         {
           locationAlwaysAndWhenInUsePermission:
             'This app uses your location to connect you with nearby prayer groups and community members.',
-        },
-      ],
-      [
-        'expo-camera',
-        {
-          cameraPermission:
-            'This app uses the camera to allow you to upload photos to your prayer requests and profile.',
-        },
-      ],
-      [
-        'expo-media-library',
-        {
-          photosPermission:
-            'This app accesses your photo library to let you share images with your prayers and update your profile picture.',
-          savePhotosPermission:
-            "This app saves photos you share to your device's photo library.",
-          isAccessMediaLocationEnabled: true,
         },
       ],
       [

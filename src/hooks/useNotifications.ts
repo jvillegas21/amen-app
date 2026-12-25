@@ -59,8 +59,8 @@ export const useNotifications = (): UseNotificationsReturn => {
       setIsLoadingSettings(true);
       const { data: { user } } = await import('@/config/supabase').then(m => m.supabase.auth.getUser());
       
-      if (user?.user) {
-        const userSettings = await notificationService.getNotificationSettings(user.user.id);
+      if (user) {
+        const userSettings = await notificationService.getNotificationSettings(user.id);
         setSettings(userSettings);
       }
     } catch (err) {
@@ -92,8 +92,8 @@ export const useNotifications = (): UseNotificationsReturn => {
     try {
       const { data: { user } } = await import('@/config/supabase').then(m => m.supabase.auth.getUser());
       
-      if (user?.user) {
-        await notificationService.updateNotificationSettings(user.user.id, newSettings);
+      if (user) {
+        await notificationService.updateNotificationSettings(user.id, newSettings);
         setSettings(newSettings);
       }
     } catch (err) {

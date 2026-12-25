@@ -109,15 +109,21 @@ export type MainTabParamList = {
   Profile: undefined;
 };
 
-// Groups Stack Navigator (just the main Groups list screen now)
+// Groups Stack Navigator
 export type GroupsStackParamList = {
   GroupsList: undefined;
-};
+} & Pick<
+  MainStackParamList,
+  'MyGroups' | 'DiscoverGroups' | 'GroupChat' | 'GroupMembers' | 'GroupSettings'
+>;
 
-// Profile Stack Navigator (just the main Profile screen now)
+// Profile Stack Navigator
 export type ProfileStackParamList = {
   MyProfile: undefined;
-};
+} & Pick<
+  MainStackParamList,
+  'SavedPrayers' | 'PrayerHistory' | 'Following' | 'Followers' | 'Statistics'
+>;
 
 // Type helpers for navigation props
 export type RootStackScreenProps<T extends keyof RootStackParamList> =

@@ -11,7 +11,6 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { MainStackScreenProps } from '@/types/navigation.types';
-import { useAuthStore } from '@/store/auth/authStore';
 import { Ionicons } from '@expo/vector-icons';
 import * as LocalAuthentication from 'expo-local-authentication';
 
@@ -26,11 +25,10 @@ interface SecuritySettings {
 /**
  * Account Security Screen - Manage account security settings
  */
-const AccountSecurityScreen: React.FC<MainStackScreenProps<'AccountSecurity'>> = ({ navigation }) => {
-  const { profile } = useAuthStore();
+const AccountSecurityScreen: React.FC<MainStackScreenProps<'AccountSecurity'>> = () => {
   const [securitySettings, setSecuritySettings] = useState<SecuritySettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
+  const [, setIsSaving] = useState(false);
   const [biometricAvailable, setBiometricAvailable] = useState(false);
 
   useEffect(() => {

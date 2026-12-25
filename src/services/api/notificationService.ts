@@ -1,5 +1,5 @@
 import { supabase } from '@/config/supabase';
-import { Notification } from '@/types/database.types';
+import { Notification, NotificationType } from '@/types/database.types';
 
 /**
  * Notification Service - Manages notification-related API operations
@@ -82,7 +82,7 @@ class NotificationService {
   async createNotification(notification: {
     user_id: string;
     sender_id?: string;
-    type: string;
+    type: NotificationType;
     title: string;
     message: string;
     prayer_id?: string;

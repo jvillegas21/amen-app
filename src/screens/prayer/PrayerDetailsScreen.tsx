@@ -50,16 +50,19 @@ export default function PrayerDetailsScreen() {
   const [submittingComment, setSubmittingComment] = useState(false);
   const [interacting, setInteracting] = useState(false);
 
-  const scrollViewRef = useRef<ScrollView>(null);
-  const commentInputRef = useRef<TextInput>(null);
+  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const commentInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const commentSubscriptionRef = useRef<any>(null);
   const interactionSubscriptionRef = useRef<any>(null);
 
   // Detect when prayer disappears from store (optimistic deletion)
+  const hadPrayerRef = useRef(false);
   useEffect(() => {
-    if (!prayer && !loading && !isDeleting) {
-      // Prayer disappeared but we're not in a loading or deleting state
-      // This likely means optimistic deletion happened
+    if (prayer) {
+      hadPrayerRef.current = true;
+    } else if (hadPrayerRef.current && !loading && !isDeleting) {
+      // A prayer that was on screen is gone, so it was optimistically deleted.
+      // One that never loaded keeps the "Prayer not found" state.
       setWasDeleted(true);
     }
   }, [prayer, loading, isDeleting]);

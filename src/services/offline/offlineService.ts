@@ -14,12 +14,6 @@ interface OfflineAction {
   retryCount: number;
 }
 
-interface OfflineData {
-  prayers: Prayer[];
-  interactions: Interaction[];
-  lastSyncTimestamp: number;
-}
-
 class OfflineService {
   private readonly PRAYERS_KEY = 'offline_prayers';
   private readonly INTERACTIONS_KEY = 'offline_interactions';

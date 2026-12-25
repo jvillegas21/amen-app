@@ -1,5 +1,5 @@
 import { renderHook, act, waitFor } from '@testing-library/react-native';
-import { usePrayerStore } from '../prayer/prayerStore';
+import { usePrayerStore } from '@/store/prayer/prayerStore';
 import { prayerService } from '@/services/api/prayerService';
 import { Prayer } from '@/types/database.types';
 

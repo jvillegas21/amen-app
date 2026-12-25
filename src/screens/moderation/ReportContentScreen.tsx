@@ -19,7 +19,7 @@ import { contentModerationService, ContentReport } from '@/services/api/contentM
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '@/theme';
 
-interface ReportContentScreenProps extends MainStackScreenProps<'ReportContent'> {}
+type ReportContentScreenProps = MainStackScreenProps<'ReportContent'>;
 
 const REPORT_REASONS = [
   { value: 'spam', label: 'Spam', icon: 'ban' },

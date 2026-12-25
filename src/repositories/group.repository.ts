@@ -6,11 +6,7 @@ import { BaseRepositoryImpl } from './base.repository';
  * Group Repository
  * Handles all group-related database operations
  */
-export class GroupRepository extends BaseRepositoryImpl<Group> {
-  constructor() {
-    super('groups');
-  }
-
+export class GroupRepository extends BaseRepositoryImpl {
   /**
    * Get user's groups with member and prayer counts in a single query
    */
@@ -40,9 +36,7 @@ export class GroupRepository extends BaseRepositoryImpl<Group> {
       return {
         ...item.group,
         member_count: memberCount,
-        prayer_count: typeof item.group.prayer_count === 'object' 
-          ? item.group.prayer_count?.count || 0 
-          : item.group.prayer_count || 0,
+        prayer_count: item.group.prayer_count?.[0]?.count ?? 0,
         user_membership: {
           id: item.id,
           group_id: item.group_id,
@@ -59,7 +53,7 @@ export class GroupRepository extends BaseRepositoryImpl<Group> {
   /**
    * Get group with all related data in one query
    */
-  async getGroupWithDetails(groupId: string, userId?: string): Promise<Group | null> {
+  async getGroupWithDetails(groupId: string, _userId?: string): Promise<Group | null> {
     const { data, error } = await supabase
       .from('groups')
       .select(`
@@ -73,10 +67,7 @@ export class GroupRepository extends BaseRepositoryImpl<Group> {
           *,
           user:profiles!user_id(*)
         ),
-        prayer_count:prayers(count),
-        user_membership:group_members!user_membership(
-          *
-        )
+        prayer_count:prayers(count)
       `)
       .eq('id', groupId)
       .maybeSingle();
@@ -93,11 +84,8 @@ export class GroupRepository extends BaseRepositoryImpl<Group> {
     return {
       ...data,
       member_count: memberCount,
-      prayer_count: typeof data.prayer_count === 'object' 
-        ? data.prayer_count?.count || 0 
-        : data.prayer_count || 0,
+      prayer_count: data.prayer_count?.[0]?.count ?? 0,
       creator: data.creator,
-      user_membership: data.user_membership,
     };
   }
 
@@ -162,12 +150,8 @@ export class GroupRepository extends BaseRepositoryImpl<Group> {
 
     return {
       ...updatedGroup,
-      member_count: typeof updatedGroup.member_count === 'object' 
-        ? updatedGroup.member_count?.count || 0 
-        : updatedGroup.member_count || 0,
-      prayer_count: typeof updatedGroup.prayer_count === 'object' 
-        ? updatedGroup.prayer_count?.count || 0 
-        : updatedGroup.prayer_count || 0,
+      member_count: updatedGroup.member_count?.[0]?.count ?? 0,
+      prayer_count: updatedGroup.prayer_count?.[0]?.count ?? 0,
     };
   }
 
@@ -307,9 +291,7 @@ export class GroupRepository extends BaseRepositoryImpl<Group> {
       return {
         ...group,
         member_count: memberCount,
-        prayer_count: typeof group.prayer_count === 'object' 
-          ? group.prayer_count?.count || 0 
-          : group.prayer_count || 0,
+        prayer_count: group.prayer_count?.[0]?.count ?? 0,
       };
     });
   }
@@ -350,9 +332,7 @@ export class GroupRepository extends BaseRepositoryImpl<Group> {
       return {
         ...group,
         member_count: memberCount,
-        prayer_count: typeof group.prayer_count === 'object'
-          ? group.prayer_count?.count || 0
-          : group.prayer_count || 0,
+        prayer_count: group.prayer_count?.[0]?.count ?? 0,
         creator: group.creator,
       };
     });
@@ -384,9 +364,7 @@ export class GroupRepository extends BaseRepositoryImpl<Group> {
       return {
         ...group,
         member_count: memberCount,
-        prayer_count: typeof group.prayer_count === 'object' 
-          ? group.prayer_count?.count || 0 
-          : group.prayer_count || 0,
+        prayer_count: group.prayer_count?.[0]?.count ?? 0,
       };
     }).sort((a, b) => b.member_count - a.member_count);
 
@@ -431,9 +409,7 @@ export class GroupRepository extends BaseRepositoryImpl<Group> {
       return {
         ...group,
         member_count: memberCount,
-        prayer_count: typeof group.prayer_count === 'object' 
-          ? group.prayer_count?.count || 0 
-          : group.prayer_count || 0,
+        prayer_count: group.prayer_count?.[0]?.count ?? 0,
       };
     });
 

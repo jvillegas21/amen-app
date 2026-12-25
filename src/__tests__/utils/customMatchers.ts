@@ -4,26 +4,6 @@
  * Custom matchers for better test assertions and more readable tests.
  */
 
-import { expect } from '@jest/globals';
-
-// Extend Jest matchers
-declare global {
-  namespace jest {
-    interface Matchers<R> {
-      toBeValidPrayer(): R;
-      toBeValidUser(): R;
-      toBeValidInteraction(): R;
-      toHaveValidDatabaseError(): R;
-      toBeValidPaginationResult(): R;
-      toHaveValidTimestamp(): R;
-      toBeValidUUID(): R;
-      toHaveValidLocation(): R;
-      toHaveValidPrivacyLevel(): R;
-      toHaveValidInteractionType(): R;
-    }
-  }
-}
-
 // Custom matcher for prayer validation
 expect.extend({
   toBeValidPrayer(received: any) {

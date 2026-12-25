@@ -45,7 +45,7 @@ interface SupportTicket {
  * Ticket Details Screen - View and manage support ticket
  * Based on ticket_details mockups
  */
-const TicketDetailsScreen: React.FC<MainStackScreenProps<'TicketDetails'>> = ({ navigation, route }) => {
+const TicketDetailsScreen: React.FC<MainStackScreenProps<'TicketDetails'>> = ({ route }) => {
   const { ticketId } = route.params;
   const { profile } = useAuthStore();
   const [ticket, setTicket] = useState<SupportTicket | null>(null);

@@ -287,7 +287,7 @@ class ContentModerationService {
   /**
    * Check if content should be filtered
    */
-  async shouldFilterContent(userId: string, content: string, contentType: 'prayer' | 'comment' | 'group'): Promise<boolean> {
+  async shouldFilterContent(userId: string, content: string, _contentType: 'prayer' | 'comment' | 'group'): Promise<boolean> {
     const filters = await this.getContentFilters(userId);
     const activeFilters = filters.filter(f => f.is_active);
 

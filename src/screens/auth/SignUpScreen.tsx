@@ -388,7 +388,6 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing[2],
   },
   input: {
-    height: theme.layout.inputHeight,
     borderWidth: 1,
     borderColor: theme.colors.border.primary,
     borderRadius: theme.borderRadius.lg,
@@ -401,7 +400,6 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   passwordInput: {
-    height: theme.layout.inputHeight,
     borderWidth: 1,
     borderColor: theme.colors.border.primary,
     borderRadius: theme.borderRadius.lg,
@@ -469,7 +467,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   signUpButton: {
-    height: theme.layout.buttonHeight,
     backgroundColor: theme.colors.primary[600],
     borderRadius: theme.borderRadius.lg,
     justifyContent: 'center',

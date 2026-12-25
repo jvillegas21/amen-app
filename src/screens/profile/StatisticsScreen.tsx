@@ -11,7 +11,6 @@ import {
   Dimensions,
 } from 'react-native';
 import { ProfileStackScreenProps } from '@/types/navigation.types';
-import { useAuthStore } from '@/store/auth/authStore';
 import { Ionicons } from '@expo/vector-icons';
 import { formatDistanceToNow } from 'date-fns';
 
@@ -47,8 +46,7 @@ interface UserStatistics {
  * Statistics Screen - User activity insights and analytics
  * Based on user_profile mockups
  */
-const StatisticsScreen: React.FC<ProfileStackScreenProps<'Statistics'>> = ({ navigation }) => {
-  const { profile } = useAuthStore();
+const StatisticsScreen: React.FC<ProfileStackScreenProps<'Statistics'>> = () => {
   const [statistics, setStatistics] = useState<UserStatistics | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);

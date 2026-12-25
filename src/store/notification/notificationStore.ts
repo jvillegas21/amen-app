@@ -8,6 +8,7 @@ import { notificationService } from '@/services/api/notificationService';
  */
 interface NotificationState {
   // State
+  subscription: ReturnType<typeof notificationService.subscribeToNotifications> | null;
   notifications: Notification[];
   unreadCount: number;
   isLoading: boolean;

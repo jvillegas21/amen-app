@@ -13,7 +13,6 @@ import {
 } from 'react-native';
 import { theme } from '@/theme';
 import { MainStackScreenProps } from '@/types/navigation.types';
-import { useAuthStore } from '@/store/auth/authStore';
 import { Ionicons } from '@expo/vector-icons';
 import { formatDistanceToNow } from 'date-fns';
 
@@ -41,7 +40,6 @@ interface FAQItem {
  * Replaces the stub implementation with full functionality
  */
 const SupportScreen: React.FC<MainStackScreenProps<'Support'>> = ({ navigation }) => {
-  const { profile } = useAuthStore();
   const [activeTab, setActiveTab] = useState<'tickets' | 'faq' | 'contact'>('tickets');
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [faqItems, setFaqItems] = useState<FAQItem[]>([]);

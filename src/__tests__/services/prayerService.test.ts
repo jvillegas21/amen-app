@@ -1,6 +1,6 @@
 /**
  * Prayer Service Unit Tests
- * 
+ *
  * Comprehensive tests for the PrayerService class to ensure all methods
  * work correctly and handle errors appropriately.
  */
@@ -8,6 +8,7 @@
 import { prayerService } from '@/services/api/prayerService';
 import { supabase } from '@/config/supabase';
 import { Prayer, CreatePrayerRequest, PrayerInteractionRequest } from '@/types/database.types';
+import { queryMock } from '../utils/queryMock';
 
 // Mock Supabase
 jest.mock('@/config/supabase', () => ({
@@ -15,76 +16,42 @@ jest.mock('@/config/supabase', () => ({
     auth: {
       getUser: jest.fn(),
     },
-    from: jest.fn(() => ({
-      select: jest.fn(() => ({
-        order: jest.fn(() => ({
-          range: jest.fn(() => ({
-            eq: jest.fn(),
-            in: jest.fn(),
-          })),
-        })),
-        eq: jest.fn(() => ({
-          maybeSingle: jest.fn(),
-          single: jest.fn(),
-        })),
-        limit: jest.fn(),
-      })),
-      insert: jest.fn(() => ({
-        select: jest.fn(() => ({
-          single: jest.fn(),
-        })),
-      })),
-      update: jest.fn(() => ({
-        eq: jest.fn(() => ({
-          select: jest.fn(() => ({
-            single: jest.fn(),
-          })),
-        })),
-      })),
-      delete: jest.fn(() => ({
-        eq: jest.fn(),
-      })),
-      textSearch: jest.fn(() => ({
-        contains: jest.fn(() => ({
-          ilike: jest.fn(() => ({
-            eq: jest.fn(),
-          })),
-        })),
-      })),
-    })),
+    from: jest.fn(),
   },
 }));
 
-const mockSupabase = supabase as jest.Mocked<typeof supabase>;
+const mockFrom = supabase.from as jest.Mock;
+const mockGetUser = supabase.auth.getUser as jest.Mock;
+
+const signIn = () =>
+  mockGetUser.mockResolvedValue({ data: { user: { id: 'user1' } }, error: null });
+
+const basePrayer = {
+  id: '1',
+  user_id: 'user1',
+  text: 'Test prayer',
+  privacy_level: 'public',
+  status: 'open',
+  created_at: '2023-01-01T00:00:00Z',
+  updated_at: '2023-01-01T00:00:00Z',
+} as Prayer;
+
+const noInteractions = {
+  user_interaction: null,
+  user_interactions: { isPrayed: false, isSaved: false, isLiked: false, isShared: false },
+};
 
 describe('PrayerService', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    mockFrom.mockReset();
+    mockGetUser.mockReset();
+    mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
   });
 
   describe('fetchPrayers', () => {
     it('should fetch prayers for discover feed', async () => {
-      const mockPrayers: Prayer[] = [
-        {
-          id: '1',
-          user_id: 'user1',
-          text: 'Test prayer',
-          privacy_level: 'public',
-          status: 'open',
-          created_at: '2023-01-01T00:00:00Z',
-          updated_at: '2023-01-01T00:00:00Z',
-        } as Prayer,
-      ];
-
-      const mockQuery = {
-        select: jest.fn().mockReturnThis(),
-        order: jest.fn().mockReturnThis(),
-        range: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-      };
-
-      mockSupabase.from.mockReturnValue(mockQuery as any);
-      mockQuery.range.mockResolvedValue({ data: mockPrayers, error: null });
+      const query = queryMock({ data: [basePrayer], error: null });
+      mockFrom.mockReturnValueOnce(query).mockReturnValueOnce(queryMock({ count: 3 }));
 
       const result = await prayerService.fetchPrayers({
         feedType: 'discover',
@@ -92,21 +59,22 @@ describe('PrayerService', () => {
         limit: 20,
       });
 
-      expect(result).toEqual(mockPrayers);
-      expect(mockQuery.eq).toHaveBeenCalledWith('privacy_level', 'public');
+      expect(result).toEqual([
+        {
+          ...basePrayer,
+          pray_count: 0,
+          like_count: 0,
+          save_count: 0,
+          share_count: 0,
+          comment_count: 3,
+        },
+      ]);
+      expect(query.eq).toHaveBeenCalledWith('privacy_level', 'public');
     });
 
     it('should fetch prayers for group', async () => {
-      const mockPrayers: Prayer[] = [];
-      const mockQuery = {
-        select: jest.fn().mockReturnThis(),
-        order: jest.fn().mockReturnThis(),
-        range: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-      };
-
-      mockSupabase.from.mockReturnValue(mockQuery as any);
-      mockQuery.range.mockResolvedValue({ data: mockPrayers, error: null });
+      const query = queryMock({ data: [], error: null });
+      mockFrom.mockReturnValue(query);
 
       await prayerService.fetchPrayers({
         feedType: 'discover',
@@ -115,22 +83,13 @@ describe('PrayerService', () => {
         limit: 20,
       });
 
-      expect(mockQuery.eq).toHaveBeenCalledWith('group_id', 'group1');
+      expect(query.eq).toHaveBeenCalledWith('group_id', 'group1');
     });
 
     it('should handle database errors', async () => {
-      const mockQuery = {
-        select: jest.fn().mockReturnThis(),
-        order: jest.fn().mockReturnThis(),
-        range: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-      };
-
-      mockSupabase.from.mockReturnValue(mockQuery as any);
-      mockQuery.range.mockResolvedValue({ 
-        data: null, 
-        error: { code: 'PGRST205', message: 'Table not found' } 
-      });
+      mockFrom.mockReturnValue(
+        queryMock({ data: null, error: { code: 'PGRST205', message: 'Table not found' } })
+      );
 
       await expect(prayerService.fetchPrayers({
         feedType: 'discover',
@@ -142,94 +101,53 @@ describe('PrayerService', () => {
 
   describe('getPrayer', () => {
     it('should get prayer by ID', async () => {
-      const mockPrayer: Prayer = {
-        id: '1',
-        user_id: 'user1',
-        text: 'Test prayer',
-        privacy_level: 'public',
-        status: 'open',
-        created_at: '2023-01-01T00:00:00Z',
-        updated_at: '2023-01-01T00:00:00Z',
-      } as Prayer;
-
-      const mockQuery = {
-        select: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-        maybeSingle: jest.fn(),
-      };
-
-      mockSupabase.from.mockReturnValue(mockQuery as any);
-      mockQuery.maybeSingle.mockResolvedValue({ data: mockPrayer, error: null });
+      const query = queryMock({ data: basePrayer, error: null });
+      mockFrom.mockReturnValue(query);
 
       const result = await prayerService.getPrayer('1');
 
-      expect(result).toEqual(mockPrayer);
-      expect(mockQuery.eq).toHaveBeenCalledWith('id', '1');
+      expect(result).toEqual({
+        ...basePrayer,
+        ...noInteractions,
+        pray_count: 0,
+        like_count: 0,
+        save_count: 0,
+        share_count: 0,
+        comment_count: 0,
+      });
+      expect(query.eq).toHaveBeenCalledWith('id', '1');
     });
 
     it('should throw error when prayer not found', async () => {
-      const mockQuery = {
-        select: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-        maybeSingle: jest.fn(),
-      };
-
-      mockSupabase.from.mockReturnValue(mockQuery as any);
-      mockQuery.maybeSingle.mockResolvedValue({ data: null, error: null });
+      mockFrom.mockReturnValue(queryMock({ data: null, error: null }));
 
       await expect(prayerService.getPrayer('nonexistent')).rejects.toThrow('Prayer not found');
     });
 
     it('should handle database errors', async () => {
-      const mockQuery = {
-        select: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-        maybeSingle: jest.fn(),
-      };
-
-      mockSupabase.from.mockReturnValue(mockQuery as any);
-      mockQuery.maybeSingle.mockResolvedValue({ 
-        data: null, 
-        error: { code: 'PGRST202', message: 'Column not found' } 
-      });
+      mockFrom.mockReturnValue(
+        queryMock({ data: null, error: { code: 'PGRST202', message: 'Column not found' } })
+      );
 
       await expect(prayerService.getPrayer('1')).rejects.toThrow('Column not found');
     });
   });
 
   describe('createPrayer', () => {
+    const createRequest: CreatePrayerRequest = {
+      text: 'Test prayer',
+      privacy_level: 'public',
+    };
+
     it('should create prayer successfully', async () => {
-      const mockUser = { id: 'user1' };
-      const mockPrayer: Prayer = {
-        id: '1',
-        user_id: 'user1',
-        text: 'Test prayer',
-        privacy_level: 'public',
-        status: 'open',
-        created_at: '2023-01-01T00:00:00Z',
-        updated_at: '2023-01-01T00:00:00Z',
-      } as Prayer;
-
-      const createRequest: CreatePrayerRequest = {
-        text: 'Test prayer',
-        privacy_level: 'public',
-      };
-
-      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: mockUser }, error: null });
-
-      const mockQuery = {
-        insert: jest.fn().mockReturnThis(),
-        select: jest.fn().mockReturnThis(),
-        single: jest.fn(),
-      };
-
-      mockSupabase.from.mockReturnValue(mockQuery as any);
-      mockQuery.single.mockResolvedValue({ data: mockPrayer, error: null });
+      signIn();
+      const query = queryMock({ data: basePrayer, error: null });
+      mockFrom.mockReturnValue(query);
 
       const result = await prayerService.createPrayer(createRequest);
 
-      expect(result).toEqual(mockPrayer);
-      expect(mockQuery.insert).toHaveBeenCalledWith({
+      expect(result).toEqual(basePrayer);
+      expect(query.insert).toHaveBeenCalledWith({
         user_id: 'user1',
         text: 'Test prayer',
         privacy_level: 'public',
@@ -246,118 +164,80 @@ describe('PrayerService', () => {
     });
 
     it('should handle authentication errors', async () => {
-      const createRequest: CreatePrayerRequest = {
-        text: 'Test prayer',
-        privacy_level: 'public',
-      };
-
-      mockSupabase.auth.getUser.mockResolvedValue({ 
-        data: { user: null }, 
-        error: { message: 'Auth error' } 
+      mockGetUser.mockResolvedValue({
+        data: { user: null },
+        error: { message: 'Auth error' },
       });
 
       await expect(prayerService.createPrayer(createRequest)).rejects.toThrow('Authentication error');
     });
 
     it('should handle database errors during creation', async () => {
-      const mockUser = { id: 'user1' };
-      const createRequest: CreatePrayerRequest = {
-        text: 'Test prayer',
-        privacy_level: 'public',
-      };
-
-      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: mockUser }, error: null });
-
-      const mockQuery = {
-        insert: jest.fn().mockReturnThis(),
-        select: jest.fn().mockReturnThis(),
-        single: jest.fn(),
-      };
-
-      mockSupabase.from.mockReturnValue(mockQuery as any);
-      mockQuery.single.mockResolvedValue({ 
-        data: null, 
-        error: { 
-          code: 'PGRST204', 
-          message: 'Failed to create prayer',
-          details: 'Constraint violation',
-          hint: 'Check your data'
-        } 
-      });
+      signIn();
+      mockFrom.mockReturnValue(
+        queryMock({
+          data: null,
+          error: {
+            code: 'PGRST204',
+            message: 'Failed to create prayer',
+            details: 'Constraint violation',
+            hint: 'Check your data',
+          },
+        })
+      );
 
       await expect(prayerService.createPrayer(createRequest)).rejects.toThrow(
-        'Failed to create prayer: Failed to create prayer (Code: PGRST204)'
+        'Database operation failed: Failed to create prayer'
       );
     });
 
     it('should handle no data returned', async () => {
-      const mockUser = { id: 'user1' };
-      const createRequest: CreatePrayerRequest = {
-        text: 'Test prayer',
-        privacy_level: 'public',
-      };
-
-      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: mockUser }, error: null });
-
-      const mockQuery = {
-        insert: jest.fn().mockReturnThis(),
-        select: jest.fn().mockReturnThis(),
-        single: jest.fn(),
-      };
-
-      mockSupabase.from.mockReturnValue(mockQuery as any);
-      mockQuery.single.mockResolvedValue({ data: null, error: null });
+      signIn();
+      mockFrom.mockReturnValue(queryMock({ data: null, error: null }));
 
       await expect(prayerService.createPrayer(createRequest)).rejects.toThrow(
-        'Failed to create prayer - no data returned'
+        'No data returned from database'
       );
     });
   });
 
   describe('updatePrayer', () => {
     it('should update prayer successfully', async () => {
-      const mockPrayer: Prayer = {
-        id: '1',
-        user_id: 'user1',
-        text: 'Updated prayer',
-        privacy_level: 'public',
-        status: 'open',
-        created_at: '2023-01-01T00:00:00Z',
-        updated_at: '2023-01-01T00:00:00Z',
-      } as Prayer;
-
-      const mockQuery = {
-        update: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-        select: jest.fn().mockReturnThis(),
-        single: jest.fn(),
-      };
-
-      mockSupabase.from.mockReturnValue(mockQuery as any);
-      mockQuery.single.mockResolvedValue({ data: mockPrayer, error: null });
+      signIn();
+      const updated = { ...basePrayer, text: 'Updated prayer' };
+      const update = queryMock({ data: updated, error: null });
+      mockFrom
+        .mockReturnValueOnce(queryMock({ data: { user_id: 'user1' }, error: null }))
+        .mockReturnValueOnce(update)
+        .mockReturnValueOnce(queryMock({ data: updated, error: null }));
 
       const result = await prayerService.updatePrayer('1', { text: 'Updated prayer' });
 
-      expect(result).toEqual(mockPrayer);
-      expect(mockQuery.update).toHaveBeenCalledWith({
+      expect(result).toMatchObject(updated);
+      expect(update.update).toHaveBeenCalledWith({
         text: 'Updated prayer',
         updated_at: expect.any(String),
       });
     });
 
-    it('should handle update errors', async () => {
-      const mockQuery = {
-        update: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-        select: jest.fn().mockReturnThis(),
-        single: jest.fn(),
-      };
+    it("should not update another user's prayer", async () => {
+      signIn();
+      const ownerQuery = queryMock({ data: { user_id: 'someone-else' }, error: null });
+      mockFrom.mockReturnValue(ownerQuery);
 
-      mockSupabase.from.mockReturnValue(mockQuery as any);
-      mockQuery.single.mockResolvedValue({ 
-        data: null, 
-        error: { code: 'PGRST202', message: 'Column not found' } 
-      });
+      await expect(prayerService.updatePrayer('1', { text: 'Updated' })).rejects.toThrow(
+        'You can only edit your own prayers'
+      );
+      expect(ownerQuery.update).not.toHaveBeenCalled();
+    });
+
+    it('should handle update errors', async () => {
+      signIn();
+      mockFrom
+        .mockReturnValueOnce(queryMock({ data: { user_id: 'user1' }, error: null }))
+        .mockReturnValueOnce(
+          queryMock({ data: null, error: { code: 'PGRST202', message: 'Column not found' } })
+        );
 
       await expect(prayerService.updatePrayer('1', { text: 'Updated' })).rejects.toThrow('Column not found');
     });
@@ -365,66 +245,40 @@ describe('PrayerService', () => {
 
   describe('deletePrayer', () => {
     it('should delete prayer successfully', async () => {
-      const mockQuery = {
-        delete: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-      };
-
-      mockSupabase.from.mockReturnValue(mockQuery as any);
-      mockQuery.eq.mockResolvedValue({ error: null });
+      const query = queryMock({ error: null });
+      mockFrom.mockReturnValue(query);
 
       await expect(prayerService.deletePrayer('1')).resolves.not.toThrow();
-      expect(mockQuery.eq).toHaveBeenCalledWith('id', '1');
+      expect(query.delete).toHaveBeenCalled();
+      expect(query.eq).toHaveBeenCalledWith('id', '1');
     });
 
     it('should handle delete errors', async () => {
-      const mockQuery = {
-        delete: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-      };
-
-      mockSupabase.from.mockReturnValue(mockQuery as any);
-      mockQuery.eq.mockResolvedValue({ 
-        error: { code: 'PGRST204', message: 'Foreign key constraint' } 
-      });
+      mockFrom.mockReturnValue(
+        queryMock({ error: { code: 'PGRST204', message: 'Foreign key constraint' } })
+      );
 
       await expect(prayerService.deletePrayer('1')).rejects.toThrow('Foreign key constraint');
     });
   });
 
   describe('interactWithPrayer', () => {
+    const interaction: PrayerInteractionRequest = {
+      type: 'LIKE',
+      committed_at: '2023-01-01T00:00:00Z',
+      reminder_frequency: 'none',
+    };
+
     it('should create new interaction', async () => {
-      const mockUser = { id: 'user1' };
-      const interaction: PrayerInteractionRequest = {
-        type: 'LIKE',
-        committed_at: new Date().toISOString(),
-        reminder_frequency: 'none',
-      };
-
-      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: mockUser }, error: null });
-
-      // Mock existing interaction check (no existing interaction)
-      const mockSelectQuery = {
-        select: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-        single: jest.fn(),
-      };
-
-      // Mock insert query
-      const mockInsertQuery = {
-        insert: jest.fn().mockReturnThis(),
-      };
-
-      mockSupabase.from
-        .mockReturnValueOnce(mockSelectQuery as any)
-        .mockReturnValueOnce(mockInsertQuery as any);
-
-      mockSelectQuery.single.mockResolvedValue({ data: null, error: null });
-      mockInsertQuery.insert.mockResolvedValue({ error: null });
+      signIn();
+      const insert = queryMock({ data: { id: 'interaction1' }, error: null });
+      mockFrom
+        .mockReturnValueOnce(queryMock({ data: null, error: null }))
+        .mockReturnValueOnce(insert);
 
       await expect(prayerService.interactWithPrayer('prayer1', interaction)).resolves.not.toThrow();
 
-      expect(mockInsertQuery.insert).toHaveBeenCalledWith({
+      expect(insert.insert).toHaveBeenCalledWith({
         prayer_id: 'prayer1',
         user_id: 'user1',
         type: 'LIKE',
@@ -433,144 +287,73 @@ describe('PrayerService', () => {
       });
     });
 
-    it('should update existing interaction', async () => {
-      const mockUser = { id: 'user1' };
-      const interaction: PrayerInteractionRequest = {
-        type: 'LIKE',
-        committed_at: new Date().toISOString(),
-        reminder_frequency: 'daily',
-      };
-
-      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: mockUser }, error: null });
-
-      // Mock existing interaction check (existing interaction found)
-      const mockSelectQuery = {
-        select: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-        single: jest.fn(),
-      };
-
-      // Mock update query
-      const mockUpdateQuery = {
-        update: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-      };
-
-      mockSupabase.from
-        .mockReturnValueOnce(mockSelectQuery as any)
-        .mockReturnValueOnce(mockUpdateQuery as any);
-
-      mockSelectQuery.single.mockResolvedValue({ 
-        data: { id: 'interaction1' }, 
-        error: null 
-      });
-      mockUpdateQuery.eq.mockResolvedValue({ error: null });
+    it('should remove an existing interaction (toggle)', async () => {
+      signIn();
+      const remove = queryMock({ error: null });
+      mockFrom
+        .mockReturnValueOnce(queryMock({ data: { id: 'interaction1' }, error: null }))
+        .mockReturnValueOnce(remove);
 
       await expect(prayerService.interactWithPrayer('prayer1', interaction)).resolves.not.toThrow();
 
-      expect(mockUpdateQuery.update).toHaveBeenCalledWith({
-        committed_at: interaction.committed_at,
-        reminder_frequency: 'daily',
-      });
+      expect(remove.delete).toHaveBeenCalled();
+      expect(remove.eq).toHaveBeenCalledWith('id', 'interaction1');
     });
 
     it('should handle authentication errors', async () => {
-      const interaction: PrayerInteractionRequest = {
-        type: 'LIKE',
-        committed_at: new Date().toISOString(),
-        reminder_frequency: 'none',
-      };
-
-      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
-
       await expect(prayerService.interactWithPrayer('prayer1', interaction)).rejects.toThrow('Not authenticated');
     });
   });
 
   describe('removeInteraction', () => {
     it('should remove interaction successfully', async () => {
-      const mockUser = { id: 'user1' };
-
-      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: mockUser }, error: null });
-
-      const mockQuery = {
-        delete: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-      };
-
-      mockSupabase.from.mockReturnValue(mockQuery as any);
-      mockQuery.eq.mockResolvedValue({ error: null });
+      signIn();
+      const query = queryMock({ error: null });
+      mockFrom.mockReturnValue(query);
 
       await expect(prayerService.removeInteraction('prayer1', 'LIKE')).resolves.not.toThrow();
 
-      expect(mockQuery.delete).toHaveBeenCalled();
-      expect(mockQuery.eq).toHaveBeenCalledWith('prayer_id', 'prayer1');
-      expect(mockQuery.eq).toHaveBeenCalledWith('user_id', 'user1');
-      expect(mockQuery.eq).toHaveBeenCalledWith('type', 'LIKE');
+      expect(query.delete).toHaveBeenCalled();
+      expect(query.eq).toHaveBeenCalledWith('prayer_id', 'prayer1');
+      expect(query.eq).toHaveBeenCalledWith('user_id', 'user1');
+      expect(query.eq).toHaveBeenCalledWith('type', 'LIKE');
     });
   });
 
   describe('getUserPrayers', () => {
     it('should fetch user prayers with pagination', async () => {
-      const mockPrayers: Prayer[] = [];
-      const mockQuery = {
-        select: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-        order: jest.fn().mockReturnThis(),
-        range: jest.fn().mockReturnThis(),
-      };
-
-      mockSupabase.from.mockReturnValue(mockQuery as any);
-      mockQuery.range.mockResolvedValue({ data: mockPrayers, error: null });
+      const query = queryMock({ data: [], error: null });
+      mockFrom.mockReturnValue(query);
 
       const result = await prayerService.getUserPrayers('user1', 2, 10);
 
-      expect(result).toEqual(mockPrayers);
-      expect(mockQuery.eq).toHaveBeenCalledWith('user_id', 'user1');
-      expect(mockQuery.range).toHaveBeenCalledWith(10, 19); // (page-1) * limit, page * limit - 1
+      expect(result).toEqual([]);
+      expect(query.eq).toHaveBeenCalledWith('user_id', 'user1');
+      expect(query.range).toHaveBeenCalledWith(10, 19); // (page-1) * limit, page * limit - 1
     });
   });
 
   describe('getSavedPrayers', () => {
     it('should fetch saved prayers', async () => {
-      const mockUser = { id: 'user1' };
-      const mockData = [
-        { prayer: { id: '1', text: 'Saved prayer' } }
-      ];
-
-      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: mockUser }, error: null });
-
-      const mockQuery = {
-        select: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-        order: jest.fn().mockReturnThis(),
-        range: jest.fn().mockReturnThis(),
-      };
-
-      mockSupabase.from.mockReturnValue(mockQuery as any);
-      mockQuery.range.mockResolvedValue({ data: mockData, error: null });
+      signIn();
+      const query = queryMock({
+        data: [{ prayer: { id: '1', text: 'Saved prayer' } }],
+        error: null,
+      });
+      mockFrom.mockReturnValue(query);
 
       const result = await prayerService.getSavedPrayers(1, 20);
 
       expect(result).toEqual([{ id: '1', text: 'Saved prayer' }]);
-      expect(mockQuery.eq).toHaveBeenCalledWith('user_id', 'user1');
-      expect(mockQuery.eq).toHaveBeenCalledWith('type', 'SAVE');
+      expect(query.eq).toHaveBeenCalledWith('user_id', 'user1');
+      expect(query.eq).toHaveBeenCalledWith('type', 'SAVE');
     });
   });
 
   describe('searchPrayers', () => {
     it('should search prayers with text search', async () => {
-      const mockPrayers: Prayer[] = [];
-      const mockQuery = {
-        select: jest.fn().mockReturnThis(),
-        textSearch: jest.fn().mockReturnThis(),
-        contains: jest.fn().mockReturnThis(),
-        ilike: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-      };
-
-      mockSupabase.from.mockReturnValue(mockQuery as any);
-      mockQuery.eq.mockResolvedValue({ data: mockPrayers, error: null });
+      const query = queryMock({ data: [], error: null });
+      mockFrom.mockReturnValue(query);
 
       const result = await prayerService.searchPrayers('test query', {
         tags: ['faith'],
@@ -578,27 +361,17 @@ describe('PrayerService', () => {
         status: 'open',
       });
 
-      expect(result).toEqual(mockPrayers);
-      expect(mockQuery.textSearch).toHaveBeenCalledWith('text', 'test query', {
+      expect(result).toEqual([]);
+      expect(query.textSearch).toHaveBeenCalledWith('text', 'test query', {
         type: 'websearch',
         config: 'english',
       });
     });
 
     it('should handle search errors', async () => {
-      const mockQuery = {
-        select: jest.fn().mockReturnThis(),
-        textSearch: jest.fn().mockReturnThis(),
-        contains: jest.fn().mockReturnThis(),
-        ilike: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-      };
-
-      mockSupabase.from.mockReturnValue(mockQuery as any);
-      mockQuery.eq.mockResolvedValue({ 
-        data: null, 
-        error: { code: 'PGRST202', message: 'Text search error' } 
-      });
+      mockFrom.mockReturnValue(
+        queryMock({ data: null, error: { code: 'PGRST202', message: 'Text search error' } })
+      );
 
       await expect(prayerService.searchPrayers('test')).rejects.toThrow('Text search error');
     });

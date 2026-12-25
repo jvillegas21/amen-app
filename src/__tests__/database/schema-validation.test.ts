@@ -6,7 +6,12 @@
  * or "column does not exist" that can occur when the schema is out of sync.
  */
 
-import { supabase } from '@/config/supabase';
+import { SupabaseClient } from '@supabase/supabase-js';
+import { supabase as typedSupabase } from '@/config/supabase';
+
+// These tests probe table, column and function names that may not exist,
+// so they need the client without the Database type
+const supabase = typedSupabase as unknown as SupabaseClient;
 
 // Expected table structure based on complete_schema.sql
 const EXPECTED_TABLES = [
@@ -83,22 +88,6 @@ const EXPECTED_ENUMS = [
   'report_status'
 ];
 
-const EXPECTED_FUNCTIONS = [
-  'update_updated_at_column',
-  'update_group_member_count',
-  'generate_invite_code',
-  'update_last_active',
-  'set_group_invite_code',
-  'cleanup_expired_notifications',
-  'get_prayer_interaction_counts',
-  'get_user_prayer_stats'
-];
-
-const EXPECTED_VIEWS = [
-  'prayer_feed',
-  'group_activity'
-];
-
 describe('Database Schema Validation', () => {
   beforeAll(async () => {
     // Ensure we have a valid connection
@@ -165,7 +154,7 @@ describe('Database Schema Validation', () => {
   });
 
   describe('Enum Types', () => {
-    test.each(EXPECTED_ENUMS)('should have enum type: %s', async (enumName) => {
+    test.each(EXPECTED_ENUMS)('should have enum type: %s', async () => {
       // Test enum by trying to use it in a query
       const { error } = await supabase
         .from('profiles')
@@ -211,12 +200,12 @@ describe('Database Schema Validation', () => {
         .single();
 
       expect(reSelectError).toBeNull();
-      expect(new Date(updatedProfile.updated_at).getTime())
+      expect(new Date(updatedProfile!.updated_at).getTime())
         .toBeGreaterThan(new Date(originalUpdatedAt).getTime());
     });
 
     test('should have get_prayer_interaction_counts function', async () => {
-      const { data, error } = await supabase
+      const { error } = await supabase
         .rpc('get_prayer_interaction_counts', { prayer_uuid: '00000000-0000-0000-0000-000000000000' });
 
       // Function should exist even if prayer doesn't
@@ -224,7 +213,7 @@ describe('Database Schema Validation', () => {
     });
 
     test('should have get_user_prayer_stats function', async () => {
-      const { data, error } = await supabase
+      const { error } = await supabase
         .rpc('get_user_prayer_stats', { user_uuid: '00000000-0000-0000-0000-000000000000' });
 
       // Function should exist even if user doesn't

@@ -3,7 +3,7 @@
  */
 
 import { useState, useCallback } from 'react';
-import { sharingService, ShareContent, ShareOptions } from '@/services/sharing/sharingService';
+import { sharingService, ShareOptions } from '@/services/sharing/sharingService';
 import { Prayer, BibleStudy } from '@/types/database.types';
 
 interface UseSharingReturn {

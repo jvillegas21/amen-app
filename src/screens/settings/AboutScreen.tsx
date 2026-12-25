@@ -11,13 +11,11 @@ import {
 } from 'react-native';
 import { MainStackScreenProps } from '@/types/navigation.types';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuthStore } from '@/store/auth/authStore';
 
 /**
  * About Screen - App information, version, legal links, and contact
  */
 const AboutScreen: React.FC<MainStackScreenProps<'About'>> = ({ navigation }) => {
-  const { profile } = useAuthStore();
 
   const handlePrivacyPolicy = () => {
     navigation.navigate('PrivacyPolicy');

@@ -12,7 +12,6 @@ import {
 } from 'react-native';
 import { ProfileStackScreenProps } from '@/types/navigation.types';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuthStore } from '@/store/auth/authStore';
 
 interface PrayerHistory {
   id: string;
@@ -27,7 +26,6 @@ interface PrayerHistory {
  * Prayer History Screen - Display user's prayer creation history
  */
 const PrayerHistoryScreen: React.FC<ProfileStackScreenProps<'PrayerHistory'>> = ({ navigation }) => {
-  const { profile } = useAuthStore();
   const [prayers, setPrayers] = useState<PrayerHistory[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');

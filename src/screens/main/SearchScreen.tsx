@@ -20,7 +20,7 @@ import { Prayer, Profile, Group } from '@/types/database.types';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '@/theme';
 
-interface SearchScreenProps extends MainStackScreenProps<'Search'> {}
+type SearchScreenProps = MainStackScreenProps<'Search'>;
 
 type SearchTab = 'prayers' | 'users' | 'groups';
 type SearchResult = Prayer | Profile | Group;
@@ -31,10 +31,10 @@ const SearchScreen: React.FC<SearchScreenProps> = ({ navigation }) => {
   const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
+  const [, setIsLoadingSuggestions] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
-  const [filters, setFilters] = useState<SearchFilters>({});
+  const [filters] = useState<SearchFilters>({});
   const [showFilters, setShowFilters] = useState(false);
 
   // Debounced search suggestions
@@ -160,7 +160,7 @@ const SearchScreen: React.FC<SearchScreenProps> = ({ navigation }) => {
       <View style={styles.resultStats}>
         <View style={styles.statItem}>
           <Ionicons name="heart" size={16} color={theme.colors.text.secondary} />
-          <Text style={styles.statText}>{item.interaction_count || 0}</Text>
+          <Text style={styles.statText}>{item.pray_count || 0}</Text>
         </View>
         <View style={styles.statItem}>
           <Ionicons name="chatbubble" size={16} color={theme.colors.text.secondary} />
@@ -183,7 +183,6 @@ const SearchScreen: React.FC<SearchScreenProps> = ({ navigation }) => {
         </View>
         <View style={styles.userInfo}>
           <Text style={styles.userName}>{item.display_name}</Text>
-          <Text style={styles.userUsername}>@{item.username}</Text>
           {item.bio && (
             <Text style={styles.userBio} numberOfLines={2}>
               {item.bio}
@@ -209,7 +208,7 @@ const SearchScreen: React.FC<SearchScreenProps> = ({ navigation }) => {
             {item.description}
           </Text>
           <Text style={styles.groupMeta}>
-            {item.member_count} members • {item.privacy_level}
+            {item.member_count} members • {item.privacy}
           </Text>
         </View>
       </View>
@@ -486,11 +485,6 @@ const styles = StyleSheet.create({
     color: theme.colors.text.primary,
     fontWeight: '600',
   },
-  userUsername: {
-    ...theme.typography.caption.medium,
-    color: theme.colors.text.secondary,
-    marginTop: theme.spacing[1],
-  },
   userBio: {
     ...theme.typography.caption.medium,
     color: theme.colors.text.secondary,
@@ -523,7 +517,6 @@ const styles = StyleSheet.create({
     marginTop: theme.spacing[1],
   },
   groupMeta: {
-    ...theme.typography.caption.small,
     color: theme.colors.text.secondary,
     marginTop: theme.spacing[1],
   },

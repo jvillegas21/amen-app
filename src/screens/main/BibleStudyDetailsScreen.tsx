@@ -32,7 +32,7 @@ import {
   extractStudySections,
 } from '@/utils/scripture';
 
-interface BibleStudyDetailsScreenProps extends MainStackScreenProps<'BibleStudyDetails'> { }
+type BibleStudyDetailsScreenProps = MainStackScreenProps<'BibleStudyDetails'>;
 
 const BibleStudyDetailsScreen: React.FC<BibleStudyDetailsScreenProps> = ({
   navigation,
@@ -422,8 +422,8 @@ const BibleStudyDetailsScreen: React.FC<BibleStudyDetailsScreenProps> = ({
             // Determine style and icon based on section type
             let iconName: any = 'document-text';
             let iconColor = '#5B21B6';
-            let cardStyle = styles.card;
-            let titleStyle = styles.cardTitle;
+            const cardStyle = styles.card;
+            const titleStyle = styles.cardTitle;
 
             switch (section.type) {
               case 'reflection':

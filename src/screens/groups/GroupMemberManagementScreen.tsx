@@ -1,18 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  SafeAreaView,
-  ScrollView,
-  Image,
-  Alert,
-  ActivityIndicator,
-  RefreshControl,
-  TextInput,
-  Share,
-} from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, ScrollView, Alert, ActivityIndicator, RefreshControl, TextInput, Share } from 'react-native';
 import { MainStackScreenProps } from '@/types/navigation.types';
 import { useAuthStore } from '@/store/auth/authStore';
 import { Ionicons } from '@expo/vector-icons';
@@ -38,7 +25,7 @@ interface GroupMember {
  * Group Member Management Screen - Manage group members and roles
  * Based on manage_group_members mockups
  */
-const GroupMemberManagementScreen: React.FC<MainStackScreenProps<'GroupMemberManagement'>> = ({ navigation, route }) => {
+const GroupMemberManagementScreen: React.FC<MainStackScreenProps<'GroupMemberManagement'>> = ({ route }) => {
   const { groupId } = route.params;
   const { profile } = useAuthStore();
   const [members, setMembers] = useState<GroupMember[]>([]);

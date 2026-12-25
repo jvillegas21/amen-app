@@ -17,7 +17,7 @@ import * as Notifications from 'expo-notifications';
  * Notification Permission Screen - Request notification access
  * Based on welcome_onboarding mockups
  */
-const NotificationPermissionScreen: React.FC<AuthStackScreenProps<'NotificationPermission'>> = ({ navigation }) => {
+const NotificationPermissionScreen: React.FC<AuthStackScreenProps<'NotificationPermission'>> = () => {
   const { updateProfile, completeOnboarding, isLoading } = useAuthStore();
   
   const [permissionStatus, setPermissionStatus] = useState<'idle' | 'granted' | 'denied'>('idle');

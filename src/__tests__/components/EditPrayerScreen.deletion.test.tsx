@@ -1,25 +1,16 @@
 import React from 'react';
 import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
 import { Alert } from 'react-native';
-import EditPrayerScreen from '../EditPrayerScreen';
+import EditPrayerScreen from '@/screens/prayer/EditPrayerScreen';
 import { usePrayerStore } from '@/store/prayer/prayerStore';
 import { useAuthStore } from '@/store/auth/authStore';
-import { CommonActions } from '@react-navigation/native';
+import { PrayerRepository } from '@/repositories/prayer.repository';
 
 // Mock dependencies
 jest.mock('@/store/prayer/prayerStore');
 jest.mock('@/store/auth/authStore');
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
-  useNavigation: () => ({
-    navigate: jest.fn(),
-    goBack: jest.fn(),
-    dispatch: jest.fn(),
-    setOptions: jest.fn(),
-  }),
-  useRoute: () => ({
-    params: { prayerId: 'prayer-123' },
-  }),
   CommonActions: {
     reset: jest.fn((config) => ({ type: 'RESET', ...config })),
   },
@@ -30,6 +21,21 @@ jest.mock('expo-location');
 describe('EditPrayerScreen - Deletion Flow', () => {
   const mockDeleteOptimistic = jest.fn();
   const mockNavigationDispatch = jest.fn();
+
+  // The screen receives navigation and route as props from the stack navigator
+  const renderScreen = () => {
+    const props = {
+      navigation: {
+        navigate: jest.fn(),
+        goBack: jest.fn(),
+        canGoBack: jest.fn(() => false),
+        dispatch: mockNavigationDispatch,
+        setOptions: jest.fn(),
+      },
+      route: { key: 'EditPrayer', name: 'EditPrayer', params: { prayerId: 'prayer-123' } },
+    } as unknown as React.ComponentProps<typeof EditPrayerScreen>;
+    return render(<EditPrayerScreen {...props} />);
+  };
 
   const mockPrayer = {
     id: 'prayer-123',
@@ -48,7 +54,13 @@ describe('EditPrayerScreen - Deletion Flow', () => {
     comment_count: 1,
   };
 
+  afterEach(() => {
+    // Drops the delayed success alert so it cannot fire after teardown
+    jest.useRealTimers();
+  });
+
   beforeEach(() => {
+    jest.useFakeTimers();
     jest.clearAllMocks();
     jest.spyOn(Alert, 'alert');
 
@@ -63,21 +75,13 @@ describe('EditPrayerScreen - Deletion Flow', () => {
     (useAuthStore as unknown as jest.Mock).mockReturnValue({
       profile: { id: 'user-456', display_name: 'Test User' },
     });
-
-    // Mock navigation
-    require('@react-navigation/native').useNavigation.mockReturnValue({
-      navigate: jest.fn(),
-      goBack: jest.fn(),
-      dispatch: mockNavigationDispatch,
-      setOptions: jest.fn(),
-    });
   });
 
   describe('Optimistic Deletion', () => {
     it('should call deletePrayerOptimistic when delete confirmed', async () => {
       mockDeleteOptimistic.mockResolvedValue(undefined);
 
-      const { getByText } = render(<EditPrayerScreen />);
+      const { getByText } = renderScreen();
 
       // Find and press delete button
       const deleteButton = getByText('Delete Prayer');
@@ -85,8 +89,8 @@ describe('EditPrayerScreen - Deletion Flow', () => {
 
       // Verify confirmation alert shown
       expect(Alert.alert).toHaveBeenCalledWith(
-        'Delete Prayer',
-        'Are you sure you want to delete this prayer? This action cannot be undone.',
+        'Delete prayer?',
+        'This will permanently remove the prayer and its activity. Are you sure?',
         expect.arrayContaining([
           expect.objectContaining({ text: 'Cancel' }),
           expect.objectContaining({ text: 'Delete' }),
@@ -108,7 +112,7 @@ describe('EditPrayerScreen - Deletion Flow', () => {
     it('should navigate immediately after optimistic deletion', async () => {
       mockDeleteOptimistic.mockResolvedValue(undefined);
 
-      const { getByText } = render(<EditPrayerScreen />);
+      const { getByText } = renderScreen();
 
       // Trigger deletion
       const deleteButton = getByText('Delete Prayer');
@@ -138,7 +142,7 @@ describe('EditPrayerScreen - Deletion Flow', () => {
       mockDeleteOptimistic.mockResolvedValue(undefined);
       jest.useFakeTimers();
 
-      const { getByText } = render(<EditPrayerScreen />);
+      const { getByText } = renderScreen();
 
       // Trigger and confirm deletion
       const deleteButton = getByText('Delete Prayer');
@@ -171,7 +175,7 @@ describe('EditPrayerScreen - Deletion Flow', () => {
       const error = new Error('Network error');
       mockDeleteOptimistic.mockRejectedValue(error);
 
-      const { getByText } = render(<EditPrayerScreen />);
+      const { getByText } = renderScreen();
 
       // Trigger and confirm deletion
       const deleteButton = getByText('Delete Prayer');
@@ -202,7 +206,7 @@ describe('EditPrayerScreen - Deletion Flow', () => {
     it('should not navigate if deletion throws error', async () => {
       mockDeleteOptimistic.mockRejectedValue(new Error('API Error'));
 
-      const { getByText } = render(<EditPrayerScreen />);
+      const { getByText } = renderScreen();
 
       // Trigger deletion
       const deleteButton = getByText('Delete Prayer');
@@ -224,28 +228,28 @@ describe('EditPrayerScreen - Deletion Flow', () => {
 
   describe('Delete Button Accessibility', () => {
     it('should have proper accessibility labels', () => {
-      const { getByText } = render(<EditPrayerScreen />);
+      const { getByText } = renderScreen();
 
       const deleteButton = getByText('Delete Prayer');
       expect(deleteButton).toBeTruthy();
     });
 
     it('should show confirmation before deletion', () => {
-      const { getByText } = render(<EditPrayerScreen />);
+      const { getByText } = renderScreen();
 
       const deleteButton = getByText('Delete Prayer');
       fireEvent.press(deleteButton);
 
       // Verify user must confirm before deletion
       expect(Alert.alert).toHaveBeenCalledWith(
-        'Delete Prayer',
-        expect.stringContaining('cannot be undone'),
+        'Delete prayer?',
+        expect.stringContaining('permanently remove'),
         expect.any(Array)
       );
     });
 
     it('should allow cancellation of deletion', () => {
-      const { getByText } = render(<EditPrayerScreen />);
+      const { getByText } = renderScreen();
 
       const deleteButton = getByText('Delete Prayer');
       fireEvent.press(deleteButton);
@@ -262,7 +266,7 @@ describe('EditPrayerScreen - Deletion Flow', () => {
     it('should handle rapid delete button clicks', async () => {
       mockDeleteOptimistic.mockResolvedValue(undefined);
 
-      const { getByText } = render(<EditPrayerScreen />);
+      const { getByText } = renderScreen();
 
       const deleteButton = getByText('Delete Prayer');
 
@@ -275,19 +279,24 @@ describe('EditPrayerScreen - Deletion Flow', () => {
       expect(Alert.alert).toHaveBeenCalledTimes(1);
     });
 
-    it('should handle prayer not found in store', () => {
+    it('should handle prayer not found in store', async () => {
       // Mock empty prayers array
       (usePrayerStore as unknown as jest.Mock).mockReturnValue({
         prayers: [],
         deletePrayerOptimistic: mockDeleteOptimistic,
         updatePrayer: jest.fn(),
       });
+      jest.spyOn(PrayerRepository.prototype, 'getPrayerWithDetails').mockResolvedValue(null);
 
-      const { getByText } = render(<EditPrayerScreen />);
+      renderScreen();
 
-      // Should show error state or navigate back
-      // Exact behavior depends on component implementation
-      expect(() => getByText('Delete Prayer')).not.toThrow();
+      // The screen fetches the prayer, reports it missing and leaves
+      await waitFor(() => {
+        expect(Alert.alert).toHaveBeenCalledWith('Error', 'Prayer not found');
+      });
+      expect(mockNavigationDispatch).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'RESET' })
+      );
     });
   });
 });

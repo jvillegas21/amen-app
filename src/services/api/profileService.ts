@@ -1,5 +1,5 @@
 import { supabase } from '@/config/supabase';
-import { Profile } from '@/types/database.types';
+import { Database, Profile } from '@/types/database.types';
 
 /**
  * Profile Service - Manages user profile operations
@@ -79,7 +79,7 @@ class ProfileService {
   /**
    * Create new user profile
    */
-  async createProfile(profile: Omit<Profile, 'created_at' | 'updated_at'>): Promise<Profile> {
+  async createProfile(profile: Database['public']['Tables']['profiles']['Insert']): Promise<Profile> {
     const { data, error } = await supabase
       .from('profiles')
       .insert(profile)

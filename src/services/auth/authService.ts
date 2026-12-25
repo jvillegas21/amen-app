@@ -130,11 +130,12 @@ class AuthService implements IAuthService {
     user: User | null;
     session: Session | null;
     profile: Profile | null;
+    profileLoadFailed: boolean;
   }> {
     const { data: { session }, error } = await supabase.auth.getSession();
     
     if (error || !session) {
-      return { user: null, session: null, profile: null };
+      return { user: null, session: null, profile: null, profileLoadFailed: false };
     }
 
     try {
@@ -144,6 +145,7 @@ class AuthService implements IAuthService {
         user: session.user,
         session,
         profile,
+        profileLoadFailed: false,
       };
     } catch (profileError) {
       console.error('Error getting/creating profile:', profileError);
@@ -152,6 +154,7 @@ class AuthService implements IAuthService {
         user: session.user,
         session,
         profile: null,
+        profileLoadFailed: true,
       };
     }
   }
@@ -370,7 +373,7 @@ class AuthService implements IAuthService {
    * Subscribe to auth state changes
    */
   onAuthStateChange(callback: (user: User | null, session: Session | null) => void) {
-    return supabase.auth.onAuthStateChange((event, session) => {
+    return supabase.auth.onAuthStateChange((_event, session) => {
       callback(session?.user || null, session);
     });
   }

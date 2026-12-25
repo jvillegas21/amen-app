@@ -1,7 +1,6 @@
 import { supabase } from '@/config/supabase';
 import { Group, CreateGroupRequest, GroupMember } from '@/types/database.types';
 import { GroupRepository } from '@/repositories/group.repository';
-import { InteractionRepository } from '@/repositories/interaction.repository';
 import { ErrorTransformationService } from '@/services/errorTransformationService';
 import { RepositoryFactory } from '@/repositories/base.repository';
 
@@ -11,11 +10,9 @@ import { RepositoryFactory } from '@/repositories/base.repository';
  */
 class GroupService {
   private groupRepository: GroupRepository;
-  private interactionRepository: InteractionRepository;
 
   constructor() {
     this.groupRepository = RepositoryFactory.getRepository(GroupRepository);
-    this.interactionRepository = RepositoryFactory.getRepository(InteractionRepository);
   }
   /**
    * Fetch user's groups
@@ -59,7 +56,7 @@ class GroupService {
     return {
       ...data,
       member_count: memberCount,
-      prayer_count: typeof data.prayer_count === 'object' ? data.prayer_count?.count || 0 : data.prayer_count || 0,
+      prayer_count: data.prayer_count?.[0]?.count ?? 0,
     };
   }
 
@@ -102,7 +99,10 @@ class GroupService {
   /**
    * Update group
    */
-  async updateGroup(groupId: string, updates: Partial<Group>): Promise<Group> {
+  async updateGroup(
+    groupId: string,
+    updates: Partial<Omit<Group, 'creator' | 'user_membership' | 'isJoined' | 'prayer_count'>>
+  ): Promise<Group> {
     const { data, error } = await supabase
       .from('groups')
       .update({
@@ -129,7 +129,7 @@ class GroupService {
     return {
       ...data,
       member_count: memberCount,
-      prayer_count: typeof data.prayer_count === 'object' ? data.prayer_count?.count || 0 : data.prayer_count || 0,
+      prayer_count: data.prayer_count?.[0]?.count ?? 0,
     };
   }
 

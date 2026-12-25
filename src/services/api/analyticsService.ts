@@ -325,8 +325,7 @@ class AnalyticsService {
         supabase
           .from('group_members')
           .select('group_id', { count: 'exact', head: true })
-          .eq('user_id', userId)
-          .eq('status', 'active'),
+          .eq('user_id', userId),
       ]);
 
       // Check for errors
@@ -341,10 +340,8 @@ class AnalyticsService {
 
       // Aggregate interaction counts by type
       const interactions = interactionsResult.data || [];
-      const totalPrays = interactions.filter((i: any) => i.type === 'PRAY').length;
       const totalLikes = interactions.filter((i: any) => i.type === 'LIKE').length;
       const totalShares = interactions.filter((i: any) => i.type === 'SHARE').length;
-      const totalSaves = interactions.filter((i: any) => i.type === 'SAVE').length;
 
       const analytics: UserAnalytics = {
         user_id: userId,
@@ -473,7 +470,7 @@ class AnalyticsService {
         monthly_prayers: monthlyPrayers,
         total_interactions: totalInteractions,
         average_session_duration: averageSessionDuration,
-        most_active_hour: parseInt(mostActiveHour),
+        most_active_hour: Number(mostActiveHour),
         favorite_categories: [], // TODO: Implement category tracking
       };
     } catch (error) {

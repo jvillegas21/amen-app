@@ -11,7 +11,6 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { MainStackScreenProps } from '@/types/navigation.types';
-import { useAuthStore } from '@/store/auth/authStore';
 import { Ionicons } from '@expo/vector-icons';
 
 interface NotificationSettings {
@@ -35,8 +34,7 @@ interface NotificationSettings {
  * Notifications Screen - Manage notification preferences
  * Based on notifications mockups
  */
-const NotificationsScreen: React.FC<MainStackScreenProps<'Notifications'>> = ({ navigation }) => {
-  const { profile } = useAuthStore();
+const NotificationsScreen: React.FC<MainStackScreenProps<'Notifications'>> = () => {
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);

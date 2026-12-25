@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import { Appearance, ColorSchemeName } from 'react-native';
+import { Appearance } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors } from './colors';
 import { typography } from './typography';
@@ -8,12 +8,14 @@ import { spacing, layout, borderRadius, shadows } from './spacing';
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type ColorScheme = 'light' | 'dark';
 
+type SchemeColors = typeof colors.light | typeof colors.dark;
+
 interface ThemeColors {
-  background: typeof colors.light.background;
-  surface: typeof colors.light.surface;
-  text: typeof colors.light.text;
-  border: typeof colors.light.border;
-  interactive: typeof colors.light.interactive;
+  background: SchemeColors['background'];
+  surface: SchemeColors['surface'];
+  text: SchemeColors['text'];
+  border: SchemeColors['border'];
+  interactive: SchemeColors['interactive'];
 }
 
 interface Theme {

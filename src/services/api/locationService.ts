@@ -1,5 +1,6 @@
 import * as Location from 'expo-location';
 import { supabase } from '@/config/supabase';
+import type { Prayer } from '@/types/database.types';
 
 export interface LocationData {
   latitude: number;
@@ -66,10 +67,10 @@ class LocationService {
       return {
         latitude: location.coords.latitude,
         longitude: location.coords.longitude,
-        city: address.city || address.subregion,
-        country: address.country,
-        region: address.region,
-        subregion: address.subregion,
+        city: address.city || address.subregion || undefined,
+        country: address.country ?? undefined,
+        region: address.region ?? undefined,
+        subregion: address.subregion ?? undefined,
         granularity: 'exact',
       };
     } catch (error) {
@@ -138,13 +139,13 @@ class LocationService {
     longitude: number,
     radiusKm: number = 10,
     limit: number = 20
-  ): Promise<PrayerLocation[]> {
+  ): Promise<Prayer[]> {
     try {
       const { data, error } = await supabase
         .from('prayers')
         .select(`
           *,
-          user:profiles!user_id(display_name, avatar_url)
+          user:profiles!user_id(id, display_name, avatar_url)
         `)
         .not('location_granularity', 'eq', 'hidden')
         .not('location_lat', 'is', null)
@@ -158,8 +159,8 @@ class LocationService {
         const distance = this.calculateDistance(
           latitude,
           longitude,
-          prayer.latitude,
-          prayer.longitude
+          prayer.location_lat!,
+          prayer.location_lon!
         );
         return distance <= radiusKm;
       }) || [];
@@ -211,8 +212,8 @@ class LocationService {
       // Extract tags from nearby prayers
       const allTags: string[] = [];
       nearbyPrayers.forEach(prayer => {
-        if (prayer.prayer?.tags) {
-          allTags.push(...prayer.prayer.tags);
+        if (prayer.tags) {
+          allTags.push(...prayer.tags);
         }
       });
 
@@ -259,8 +260,8 @@ class LocationService {
 
       const allTags: string[] = [];
       nearbyPrayers.forEach(prayer => {
-        if (prayer.prayer?.tags) {
-          allTags.push(...prayer.prayer.tags);
+        if (prayer.tags) {
+          allTags.push(...prayer.tags);
         }
       });
 
@@ -275,7 +276,7 @@ class LocationService {
         .map(([tag]) => tag);
 
       const totalDistance = nearbyPrayers.reduce((sum, prayer) => {
-        return sum + this.calculateDistance(latitude, longitude, prayer.latitude, prayer.longitude);
+        return sum + this.calculateDistance(latitude, longitude, prayer.location_lat!, prayer.location_lon!);
       }, 0);
 
       const averageDistance = totalPrayers > 0 ? totalDistance / totalPrayers : 0;
@@ -312,7 +313,13 @@ class LocationService {
       const { error } = await supabase
         .from('profiles')
         .update({
-          location_granularity: preference.granularity,
+          // The column has no region or country level, so those stay hidden.
+          location_granularity:
+            preference.granularity === 'exact'
+              ? 'precise'
+              : preference.granularity === 'city'
+                ? 'city'
+                : 'hidden',
           updated_at: new Date().toISOString(),
         })
         .eq('id', userId);
@@ -344,7 +351,8 @@ class LocationService {
 
       return {
         shareLocation: data.location_granularity !== 'hidden',
-        granularity: data.location_granularity,
+        granularity:
+          data.location_granularity === 'precise' ? 'exact' : data.location_granularity,
         allowNearbyDiscovery: data.location_granularity !== 'hidden',
       };
     } catch (error) {

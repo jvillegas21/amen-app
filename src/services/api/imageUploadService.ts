@@ -214,9 +214,9 @@ class ImageUploadService {
    */
   async resizeImage(
     imageUri: string,
-    maxWidth: number,
-    maxHeight: number,
-    quality: number = 0.8
+    _maxWidth: number,
+    _maxHeight: number,
+    _quality: number = 0.8
   ): Promise<string> {
     // This is a simplified implementation
     // In a real app, you might want to use a library like expo-image-manipulator
@@ -226,7 +226,7 @@ class ImageUploadService {
   /**
    * Compress image
    */
-  async compressImage(imageUri: string, quality: number = 0.8): Promise<string> {
+  async compressImage(imageUri: string, _quality: number = 0.8): Promise<string> {
     // This is a simplified implementation
     // In a real app, you might want to use a library like expo-image-manipulator
     return imageUri;

@@ -5,7 +5,12 @@
  * creating test data, and managing test environments.
  */
 
-import { supabase } from '@/config/supabase';
+import { SupabaseClient } from '@supabase/supabase-js';
+import { supabase as typedSupabase } from '@/config/supabase';
+
+// The schema validator probes names that may not exist, so it needs the client
+// without the Database type
+const supabase = typedSupabase as unknown as SupabaseClient;
 
 export interface TestUser {
   id: string;
@@ -25,6 +30,7 @@ export interface TestPrayer {
   location_city?: string;
   location_lat?: number;
   location_lon?: number;
+  group_id?: string;
 }
 
 export interface TestGroup {

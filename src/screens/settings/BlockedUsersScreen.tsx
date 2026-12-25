@@ -43,6 +43,10 @@ const BlockedUsersScreen: React.FC<MainStackScreenProps<'BlockedUsers'>> = ({ na
   }, []);
 
   const fetchBlockedUsers = async () => {
+    if (!profile) {
+      setIsLoading(false);
+      return;
+    }
     try {
       setIsLoading(true);
 
@@ -59,7 +63,7 @@ const BlockedUsersScreen: React.FC<MainStackScreenProps<'BlockedUsers'>> = ({ na
             avatar_url
           )
         `)
-        .eq('blocker_id', profile?.id)
+        .eq('blocker_id', profile.id)
         .order('created_at', { ascending: false });
 
       if (blockedError) throw blockedError;

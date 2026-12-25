@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -10,22 +10,19 @@ import {
 } from 'react-native';
 import { MainTabScreenProps } from '@/types/navigation.types';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuthStore } from '@/store/auth/authStore';
 
 /**
  * Create Screen - Main creation hub for prayers, groups, and other content
  * Implements Single Responsibility Principle: Focused on creation actions
  */
 const CreateScreen: React.FC<MainTabScreenProps<'Create'>> = ({ navigation }) => {
-  const { profile } = useAuthStore();
-  const [isLoading, setIsLoading] = useState(false);
 
   const handleCreatePrayer = () => {
     navigation.navigate('CreatePrayer', {});
   };
 
   const handleCreateGroup = () => {
-    navigation.navigate('CreateGroup', {});
+    navigation.navigate('CreateGroup');
   };
 
   const handleCreateBibleStudy = () => {
@@ -33,7 +30,7 @@ const CreateScreen: React.FC<MainTabScreenProps<'Create'>> = ({ navigation }) =>
   };
 
   const handleCreateEvent = () => {
-    navigation.navigate('CreateEvent', {});
+    navigation.navigate('CreateEvent');
   };
 
   const handleCreatePoll = () => {

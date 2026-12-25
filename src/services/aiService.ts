@@ -42,12 +42,10 @@ export interface AIScriptureVerse {
 }
 
 class AIService {
-  private apiKey: string;
   private baseUrl: string = 'https://api.openai.com/v1';
 
-  constructor() {
-    // TODO: Get API key from environment variables
-    this.apiKey = process.env.EXPO_PUBLIC_OPENAI_API_KEY || '';
+  private get apiKey(): string {
+    return process.env.EXPO_PUBLIC_OPENAI_API_KEY || '';
   }
 
   /**
@@ -70,7 +68,7 @@ class AIService {
       const response = await this.callOpenAI(prompt, 0.7, 1000);
 
       if (!response.success || !response.data) {
-        return response;
+        return { success: false, error: response.error, metadata: response.metadata };
       }
 
       // Parse the AI response into structured prayer suggestions
@@ -110,7 +108,7 @@ class AIService {
       const response = await this.callOpenAI(prompt, 0.8, 1500);
 
       if (!response.success || !response.data) {
-        return response;
+        return { success: false, error: response.error, metadata: response.metadata };
       }
 
       // Parse the AI response into structured Bible study
@@ -187,7 +185,7 @@ class AIService {
       const response = await this.callOpenAI(prompt, 0.7, 800);
 
       if (!response.success || !response.data) {
-        return response;
+        return { success: false, error: response.error, metadata: response.metadata };
       }
 
       // Parse the AI response into structured scripture verses

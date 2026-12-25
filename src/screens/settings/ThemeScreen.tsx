@@ -8,12 +8,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useNavigation } from '@react-navigation/native';
 import { useThemeMode, ThemeMode, useTheme } from '@/theme/ThemeContext';
 
 export default function ThemeScreen() {
-  const router = useRouter();
-  const { themeMode, colorScheme, setThemeMode } = useThemeMode();
+  const navigation = useNavigation();
+  const { themeMode, setThemeMode } = useThemeMode();
   const { theme } = useTheme();
 
   const handleThemeSelect = (selectedTheme: ThemeMode) => {
@@ -49,7 +49,7 @@ export default function ThemeScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background.primary }]}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={theme.colors.primary[600]} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: theme.colors.text.primary }]}>Theme</Text>

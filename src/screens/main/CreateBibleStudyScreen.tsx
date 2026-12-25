@@ -414,7 +414,7 @@ const CreateBibleStudyScreen: React.FC<MainStackScreenProps<'CreateBibleStudy'>>
           // Determine style and icon based on section type
           let iconName: any = 'document-text';
           let iconColor = '#5B21B6';
-          let titleStyle = styles.cardTitle;
+          const titleStyle = styles.cardTitle;
 
           switch (section.type) {
             case 'reflection':

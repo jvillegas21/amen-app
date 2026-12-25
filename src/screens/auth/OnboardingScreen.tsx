@@ -19,7 +19,7 @@ const { width } = Dimensions.get('window');
  */
 const OnboardingScreen: React.FC<AuthStackScreenProps<'Onboarding'>> = ({ navigation }) => {
   const [currentSlide, setCurrentSlide] = useState(0);
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   const slides = [
     {
@@ -67,7 +67,7 @@ const OnboardingScreen: React.FC<AuthStackScreenProps<'Onboarding'>> = ({ naviga
     setCurrentSlide(slideIndex);
   };
 
-  const renderSlide = (slide: typeof slides[0], index: number) => (
+  const renderSlide = (slide: typeof slides[0]) => (
     <View key={slide.id} style={[styles.slide, { width }]}>
       <View style={styles.slideContent}>
         <View style={[styles.iconContainer, { backgroundColor: `${slide.color}15` }]}>
@@ -111,7 +111,7 @@ const OnboardingScreen: React.FC<AuthStackScreenProps<'Onboarding'>> = ({ naviga
           onMomentumScrollEnd={handleScroll}
           style={styles.scrollView}
         >
-          {slides.map((slide, index) => renderSlide(slide, index))}
+          {slides.map(renderSlide)}
         </ScrollView>
 
         {/* Pagination */}

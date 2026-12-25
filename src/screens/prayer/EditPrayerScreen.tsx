@@ -1,27 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  TouchableOpacity,
-  SafeAreaView,
-  KeyboardAvoidingView,
-  Platform,
-  Alert,
-  ActivityIndicator,
-  ScrollView,
-  Image,
-  Modal,
-} from 'react-native';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, SafeAreaView, KeyboardAvoidingView, Platform, Alert, ActivityIndicator, ScrollView, Image } from 'react-native';
 import { CommonActions } from '@react-navigation/native';
 import { MainStackScreenProps } from '@/types/navigation.types';
 import { usePrayerStore } from '@/store/prayer/prayerStore';
 import { useAuthStore } from '@/store/auth/authStore';
-import { useAIIntegration } from '@/hooks/useAIIntegration';
 import { imageUploadService, ImageUploadResult } from '@/services/api/imageUploadService';
 import { Ionicons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { PrayerRepository } from '@/repositories/prayer.repository';
 import { UpdatePrayerRequest } from '@/types/database.types';
@@ -45,7 +29,9 @@ const EditPrayerScreen: React.FC<MainStackScreenProps<'EditPrayer'>> = ({ naviga
   const [saving, setSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const textInputRef = useRef<TextInput>(null);
+  const textInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  // Rapid taps must not stack several delete confirmations
+  const isConfirmingDelete = useRef(false);
   const prayerRepository = new PrayerRepository();
 
   // Get the prayer from the store
@@ -207,7 +193,7 @@ const EditPrayerScreen: React.FC<MainStackScreenProps<'EditPrayer'>> = ({ naviga
           longitude: locationData.coords.longitude,
         });
 
-        const city = reverseGeocode[0]?.city || reverseGeocode[0]?.subregion;
+        const city = reverseGeocode[0]?.city || reverseGeocode[0]?.subregion || undefined;
 
         setLocation({
           city,
@@ -482,15 +468,24 @@ const EditPrayerScreen: React.FC<MainStackScreenProps<'EditPrayer'>> = ({ naviga
               <TouchableOpacity
                 style={styles.deleteButton}
                 onPress={() => {
+                  if (isConfirmingDelete.current) return;
+                  isConfirmingDelete.current = true;
                   Alert.alert(
                     'Delete prayer?',
                     'This will permanently remove the prayer and its activity. Are you sure?',
                     [
-                      { text: 'Cancel', style: 'cancel' },
+                      {
+                        text: 'Cancel',
+                        style: 'cancel',
+                        onPress: () => {
+                          isConfirmingDelete.current = false;
+                        },
+                      },
                       {
                         text: 'Delete',
                         style: 'destructive',
                         onPress: async () => {
+                          isConfirmingDelete.current = false;
                           try {
                             // Mark as deleting to prevent useEffect from re-fetching
                             setIsDeleting(true);
@@ -762,7 +757,7 @@ const styles = StyleSheet.create({
     color: '#666',
   },
   loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
     justifyContent: 'center',
     alignItems: 'center',

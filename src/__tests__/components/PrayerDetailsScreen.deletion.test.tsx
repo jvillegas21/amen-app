@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, waitFor, cleanup } from '@testing-library/react-native';
-import PrayerDetailsScreen from '../PrayerDetailsScreen';
+import PrayerDetailsScreen from '@/screens/prayer/PrayerDetailsScreen';
 import { usePrayerStore } from '@/store/prayer/prayerStore';
 import { useAuthStore } from '@/store/auth/authStore';
 
@@ -56,7 +56,7 @@ describe('PrayerDetailsScreen - Deletion Safeguards', () => {
     });
 
     // Mock prayer service methods
-    const { prayerService } = require('@/services/api/prayerService');
+    const { prayerService } = jest.requireMock('@/services/api/prayerService');
     prayerService.getPrayerInteractionCounts = jest.fn().mockResolvedValue({
       prayers: 5,
       comments: 1,
@@ -67,7 +67,7 @@ describe('PrayerDetailsScreen - Deletion Safeguards', () => {
     prayerService.unsubscribeFromPrayerInteractions = jest.fn();
 
     // Mock comment service methods
-    const { commentService } = require('@/services/api/commentService');
+    const { commentService } = jest.requireMock('@/services/api/commentService');
     commentService.getPrayerComments = jest.fn().mockResolvedValue([]);
     commentService.subscribeToComments = jest.fn().mockReturnValue('sub-2');
     commentService.unsubscribeFromComments = jest.fn();
@@ -123,7 +123,7 @@ describe('PrayerDetailsScreen - Deletion Safeguards', () => {
         interactWithPrayer: jest.fn(),
       });
 
-      const { unmount, queryByText, container } = render(<PrayerDetailsScreen />);
+      const { unmount, queryByText, UNSAFE_root } = render(<PrayerDetailsScreen />);
 
       // Wait for initial loading
       await waitFor(() => {
@@ -138,7 +138,7 @@ describe('PrayerDetailsScreen - Deletion Safeguards', () => {
 
       // After unmount, no error should be rendered
       // (This is hard to test directly, but the component shouldn't crash)
-      expect(container).toBeTruthy();
+      expect(UNSAFE_root).toBeTruthy();
     });
 
     it('should prevent error flash during optimistic deletion', async () => {
@@ -209,8 +209,8 @@ describe('PrayerDetailsScreen - Deletion Safeguards', () => {
 
       const { unmount } = render(<PrayerDetailsScreen />);
 
-      const { commentService } = require('@/services/api/commentService');
-      const { prayerService } = require('@/services/api/prayerService');
+      const { commentService } = jest.requireMock('@/services/api/commentService');
+      const { prayerService } = jest.requireMock('@/services/api/prayerService');
 
       // Wait for subscriptions to be set up
       await waitFor(() => {

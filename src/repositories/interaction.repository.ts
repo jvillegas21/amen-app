@@ -1,16 +1,12 @@
 import { supabase } from '@/config/supabase';
-import { Interaction, PrayerInteractionRequest } from '@/types/database.types';
+import { Interaction, Prayer, PrayerInteractionRequest } from '@/types/database.types';
 import { BaseRepositoryImpl } from './base.repository';
 
 /**
  * Interaction Repository
  * Handles all interaction-related database operations
  */
-export class InteractionRepository extends BaseRepositoryImpl<Interaction> {
-  constructor() {
-    super('interactions');
-  }
-
+export class InteractionRepository extends BaseRepositoryImpl {
   /**
    * Get interaction counts for multiple prayers in a single query
    * Fixes N+1 query problem when loading prayer lists
@@ -161,7 +157,11 @@ export class InteractionRepository extends BaseRepositoryImpl<Interaction> {
   /**
    * Get user's saved prayers
    */
-  async getSavedPrayers(userId: string, page = 1, limit = 20): Promise<Interaction[]> {
+  async getSavedPrayers(
+    userId: string,
+    page = 1,
+    limit = 20
+  ): Promise<Array<Interaction & { prayer?: Prayer }>> {
     const offset = (page - 1) * limit;
 
     const { data, error } = await supabase
@@ -192,7 +192,7 @@ export class InteractionRepository extends BaseRepositoryImpl<Interaction> {
   /**
    * Remove specific interaction
    */
-  async removeInteraction(prayerId: string, userId: string, type: string): Promise<void> {
+  async removeInteraction(prayerId: string, userId: string, type: Interaction['type']): Promise<void> {
     const { error } = await supabase
       .from('interactions')
       .delete()

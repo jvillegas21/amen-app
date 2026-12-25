@@ -94,6 +94,7 @@ storybook-static
 # Temporary folders
 tmp/
 temp/
+supabase/.temp/
 
 # Logs
 logs

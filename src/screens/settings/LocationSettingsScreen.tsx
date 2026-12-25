@@ -12,12 +12,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useNavigation } from '@react-navigation/native';
 import { useAuthStore } from '@/store/auth/authStore';
 import { locationService } from '@/services/api/locationService';
 
 export default function LocationSettingsScreen() {
-  const router = useRouter();
+  const navigation = useNavigation();
   const { profile } = useAuthStore();
   
   const [settings, setSettings] = useState({
@@ -138,7 +138,7 @@ export default function LocationSettingsScreen() {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
             <Ionicons name="arrow-back" size={24} color="#5B21B6" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Location Settings</Text>
@@ -156,7 +156,7 @@ export default function LocationSettingsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color="#5B21B6" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Location Settings</Text>

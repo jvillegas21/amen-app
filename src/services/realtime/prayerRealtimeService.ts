@@ -13,6 +13,15 @@ interface InteractionUpdateCallback {
   (prayerId: string, interactionCount: number, userInteraction: any): void;
 }
 
+// Embedded counts arrive as [{ count }]
+const toPrayer = <
+  T extends { interaction_count: { count: number }[]; comment_count: { count: number }[] },
+>({
+  interaction_count: _interactions,
+  comment_count,
+  ...prayer
+}: T) => ({ ...prayer, comment_count: comment_count?.[0]?.count ?? 0 });
+
 class PrayerRealtimeService {
   private subscriptions = new Map<string, any>();
   private prayerUpdateCallbacks = new Set<PrayerUpdateCallback>();
@@ -67,7 +76,7 @@ class PrayerRealtimeService {
               .single();
             
             if (prayer) {
-              onUpdate(prayer);
+              onUpdate(toPrayer(prayer));
             }
           }
         }
@@ -96,7 +105,7 @@ class PrayerRealtimeService {
               .single();
             
             if (prayer) {
-              onUpdate(prayer);
+              onUpdate(toPrayer(prayer));
             }
           }
         }
@@ -242,7 +251,8 @@ class PrayerRealtimeService {
         async (payload) => {
           console.log('User prayer updated:', payload);
           
-          if (onUpdate) {
+          // Delete events carry no new row
+          if (onUpdate && 'id' in payload.new) {
             // Fetch the full prayer with user data
             const { data: prayer } = await supabase
               .from('prayers')
@@ -254,9 +264,9 @@ class PrayerRealtimeService {
               `)
               .eq('id', payload.new.id)
               .single();
-            
+
             if (prayer) {
-              onUpdate(prayer);
+              onUpdate(toPrayer(prayer));
             }
           }
         }
@@ -296,8 +306,8 @@ class PrayerRealtimeService {
         },
         async (payload) => {
           console.log('Group prayer updated:', payload);
-          
-          if (onUpdate) {
+
+          if (onUpdate && 'id' in payload.new) {
             // Fetch the full prayer with user data
             const { data: prayer } = await supabase
               .from('prayers')
@@ -311,7 +321,7 @@ class PrayerRealtimeService {
               .single();
             
             if (prayer) {
-              onUpdate(prayer);
+              onUpdate(toPrayer(prayer));
             }
           }
         }
@@ -341,7 +351,7 @@ class PrayerRealtimeService {
    * Unsubscribe from all channels
    */
   unsubscribeAll(): void {
-    this.subscriptions.forEach((subscription, channelName) => {
+    this.subscriptions.forEach((subscription) => {
       supabase.removeChannel(subscription);
     });
     this.subscriptions.clear();
@@ -368,7 +378,7 @@ class PrayerRealtimeService {
    */
   async testConnection(): Promise<boolean> {
     try {
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from('prayers')
         .select('id')
         .limit(1);

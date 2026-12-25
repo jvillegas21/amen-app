@@ -50,7 +50,7 @@ class PrivacyService {
   /**
    * Update user's privacy settings
    */
-  async updatePrivacySettings(userId: string, settings: Partial<PrivacySettings>): Promise<void> {
+  async updatePrivacySettings(_userId: string, _settings: Partial<PrivacySettings>): Promise<void> {
     // Filter out settings that don't exist in the DB columns
     // Currently only location_granularity exists but it's not in the interface passed here.
     // So for now, we effectively do nothing or only update what we can.
@@ -68,7 +68,7 @@ class PrivacyService {
   /**
    * Reset privacy settings to defaults
    */
-  async resetPrivacySettings(userId: string): Promise<void> {
+  async resetPrivacySettings(_userId: string): Promise<void> {
     // No-op since we can't persist
   }
 }

@@ -3,6 +3,7 @@
  */
 
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 import { supabase } from '@/config/supabase';
@@ -11,6 +12,8 @@ import { supabase } from '@/config/supabase';
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowAlert: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
     shouldPlaySound: true,
     shouldSetBadge: true,
   }),
@@ -59,7 +62,7 @@ class NotificationService {
       }
 
       // Get push token
-      await this.getPushToken();
+      await this.registerPushToken();
 
       // Set up listeners
       this.setupNotificationListeners();
@@ -96,7 +99,7 @@ class NotificationService {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('default', {
         name: 'default',
-        importance: Notifications.AndroidImportance.MAX,
+        importance: AndroidImportance.MAX,
         vibrationPattern: [0, 250, 250, 250],
         lightColor: '#FF231F7C',
       });
@@ -108,7 +111,7 @@ class NotificationService {
   /**
    * Get Expo push token
    */
-  async getPushToken(): Promise<string | null> {
+  async registerPushToken(): Promise<string | null> {
     try {
       const token = await Notifications.getExpoPushTokenAsync({
         projectId: process.env.EXPO_PUBLIC_PROJECT_ID,
@@ -167,7 +170,7 @@ class NotificationService {
    * Handle notification tap
    */
   private handleNotificationTap(response: Notifications.NotificationResponse): void {
-    const data = response.notification.request.content.data as NotificationData;
+    const data = response.notification.request.content.data as unknown as NotificationData;
     
     // Navigate based on notification type
     switch (data.type) {
@@ -201,7 +204,7 @@ class NotificationService {
         content: {
           title: notification.title,
           body: notification.body,
-          data: notification,
+          data: { ...notification },
           sound: 'default',
         },
         trigger: null, // Show immediately
@@ -425,10 +428,10 @@ class NotificationService {
    */
   cleanup(): void {
     if (this.notificationListener) {
-      Notifications.removeNotificationSubscription(this.notificationListener);
+      this.notificationListener.remove();
     }
     if (this.responseListener) {
-      Notifications.removeNotificationSubscription(this.responseListener);
+      this.responseListener.remove();
     }
   }
 

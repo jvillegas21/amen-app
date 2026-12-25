@@ -4,7 +4,6 @@ import { TouchableOpacity, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GroupsStackParamList } from '@/types/navigation.types';
-import { theme } from '@/theme';
 import { createStackScreenOptions } from './headerUtils';
 
 // Groups Screen imports

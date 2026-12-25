@@ -1,6 +1,6 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
-import { theme } from '@/theme';
+import { useTheme } from '@/theme/ThemeContext';
 
 interface Props {
   children: ReactNode;
@@ -9,37 +9,66 @@ interface Props {
 }
 
 interface State {
-  hasError: boolean;
   error: Error | null;
-  errorInfo: ErrorInfo | null;
 }
 
+/** Default error UI. A function component so it can follow the active theme. */
+const ErrorFallback: React.FC<{ error: Error; onRetry: () => void }> = ({ error, onRetry }) => {
+  const { theme } = useTheme();
+
+  return (
+    <View
+      style={[
+        styles.container,
+        { backgroundColor: theme.colors.background.primary, padding: theme.spacing[6] },
+      ]}
+    >
+      <Text
+        accessibilityRole="header"
+        style={[theme.typography.heading.h1, styles.text, { color: theme.colors.text.primary }]}
+      >
+        Something went wrong
+      </Text>
+      <Text
+        style={[theme.typography.body.medium, styles.text, { color: theme.colors.text.secondary }]}
+      >
+        We're sorry, but something unexpected happened.
+      </Text>
+
+      <TouchableOpacity
+        style={[styles.retryButton, { backgroundColor: theme.colors.primary[600] }]}
+        onPress={onRetry}
+        accessibilityRole="button"
+        accessibilityLabel="Try again"
+      >
+        <Text style={[theme.typography.button.medium, { color: theme.colors.text.inverse }]}>
+          Try Again
+        </Text>
+      </TouchableOpacity>
+
+      {__DEV__ && (
+        <ScrollView style={styles.errorDetails}>
+          <Text style={[theme.typography.caption.medium, { color: theme.colors.text.secondary }]}>
+            {error.toString()}
+          </Text>
+        </ScrollView>
+      )}
+    </View>
+  );
+};
+
 export class ErrorBoundary extends Component<Props, State> {
-  constructor(props: Props) {
-    super(props);
-    this.state = { hasError: false, error: null, errorInfo: null };
-  }
+  state: State = { error: null };
 
   static getDerivedStateFromError(error: Error): State {
-    return {
-      hasError: true,
-      error,
-      errorInfo: null,
-    };
+    return { error };
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('ErrorBoundary caught an error:', error, errorInfo);
 
-    this.setState({
-      error,
-      errorInfo,
-    });
-
     // Call custom error handler if provided
-    if (this.props.onError) {
-      this.props.onError(error, errorInfo);
-    }
+    this.props.onError?.(error, errorInfo);
 
     // Log to analytics/monitoring service
     this.logError(error, errorInfo);
@@ -63,119 +92,39 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   private handleRetry = () => {
-    this.setState({ hasError: false, error: null, errorInfo: null });
+    this.setState({ error: null });
   };
 
   render() {
-    if (this.state.hasError) {
-      // Custom fallback UI
-      if (this.props.fallback) {
-        return this.props.fallback;
-      }
+    const { error } = this.state;
+    if (!error) return this.props.children;
 
-      // Default error UI
-      return (
-        <View style={styles.container}>
-          <View style={styles.content}>
-            <Text style={styles.title}>Something went wrong</Text>
-            <Text style={styles.message}>
-              We're sorry, but something unexpected happened.
-              The error has been reported and we'll fix it as soon as possible.
-            </Text>
-
-            <TouchableOpacity
-              style={styles.retryButton}
-              onPress={this.handleRetry}
-              accessibilityRole="button"
-              accessibilityLabel="Try again to reload the app"
-              accessibilityHint="Double tap to restart the application"
-            >
-              <Text style={styles.retryButtonText}>Try Again</Text>
-            </TouchableOpacity>
-
-            {__DEV__ && this.state.error && (
-              <ScrollView style={styles.errorDetails}>
-                <Text style={styles.errorDetailsTitle}>Error Details (Dev Mode)</Text>
-                <Text style={styles.errorDetailsText}>
-                  {this.state.error.toString()}
-                </Text>
-                {this.state.errorInfo && (
-                  <Text style={styles.errorDetailsText}>
-                    {this.state.errorInfo.componentStack}
-                  </Text>
-                )}
-              </ScrollView>
-            )}
-          </View>
-        </View>
-      );
-    }
-
-    return this.props.children;
+    return this.props.fallback ?? <ErrorFallback error={error} onRetry={this.handleRetry} />;
   }
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: theme.colors.background.secondary,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: theme.spacing[5],
   },
-  content: {
-    backgroundColor: theme.colors.surface.card,
-    borderRadius: theme.borderRadius.xl,
-    padding: theme.spacing[6],
-    ...theme.shadows.base,
-    shadowColor: theme.colors.neutral[1000],
-    maxWidth: 400,
-    width: '100%',
-  },
-  title: {
-    ...theme.typography.heading.h1,
-    color: theme.colors.text.primary,
-    marginBottom: theme.spacing[3],
+  text: {
     textAlign: 'center',
-  },
-  message: {
-    ...theme.typography.body.medium,
-    color: theme.colors.text.secondary,
-    textAlign: 'center',
-    marginBottom: theme.spacing[6],
+    marginBottom: 16,
   },
   retryButton: {
-    backgroundColor: theme.colors.primary[600],
-    borderRadius: theme.borderRadius.lg,
-    paddingVertical: theme.spacing[3],
-    paddingHorizontal: theme.spacing[6],
+    minHeight: 44,
+    minWidth: 120,
+    borderRadius: 12,
+    paddingHorizontal: 24,
     alignItems: 'center',
-    minHeight: theme.layout.minTouchTarget,
     justifyContent: 'center',
   },
-  retryButtonText: {
-    color: theme.colors.text.inverse,
-    ...theme.typography.button.medium,
-  },
   errorDetails: {
-    marginTop: theme.spacing[5],
+    marginTop: 20,
     maxHeight: 200,
-    backgroundColor: theme.colors.error[50],
-    borderRadius: theme.borderRadius.lg,
-    padding: theme.spacing[3],
-    borderWidth: 1,
-    borderColor: theme.colors.error[200],
-  },
-  errorDetailsTitle: {
-    ...theme.typography.body.small,
-    fontWeight: 'bold',
-    color: theme.colors.error[600],
-    marginBottom: theme.spacing[2],
-  },
-  errorDetailsText: {
-    ...theme.typography.caption.medium,
-    color: theme.colors.error[800],
-    fontFamily: 'monospace',
+    flexGrow: 0,
   },
 });
 

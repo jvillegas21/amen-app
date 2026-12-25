@@ -18,6 +18,8 @@ interface AuthState {
   isAuthenticated: boolean;
   isLoading: boolean;
   isOnboardingComplete: boolean;
+  /** The last launch check found a session but could not load its profile. */
+  profileLoadFailed: boolean;
   error: string | null;
 
   // Actions
@@ -35,6 +37,10 @@ interface AuthState {
   setLoading: (loading: boolean) => void;
 }
 
+// Only the newest checkAuthStatus call may write to the store. An earlier call
+// that settles late (after a retry) is ignored.
+let latestAuthCheck = 0;
+
 /**
  * Auth Store Implementation
  * Implements Single Responsibility: Manages authentication state only
@@ -49,6 +55,7 @@ export const useAuthStore = create<AuthState>()(
       isAuthenticated: false,
       isLoading: false,
       isOnboardingComplete: false,
+      profileLoadFailed: false,
       error: null,
 
       // Sign In
@@ -217,14 +224,18 @@ export const useAuthStore = create<AuthState>()(
 
       // Check Auth Status
       checkAuthStatus: async () => {
+        const check = ++latestAuthCheck;
         set({ isLoading: true });
         try {
-          const { user, session, profile } = await authService.getCurrentSession();
+          const { user, session, profile, profileLoadFailed } =
+            await authService.getCurrentSession();
+          if (check !== latestAuthCheck) return;
           if (user && session) {
             set({
               user,
               session,
               profile,
+              profileLoadFailed,
               isAuthenticated: true,
               isOnboardingComplete: profile?.onboarding_completed || false,
               isLoading: false,
@@ -234,16 +245,19 @@ export const useAuthStore = create<AuthState>()(
               user: null,
               session: null,
               profile: null,
+              profileLoadFailed: false,
               isAuthenticated: false,
               isOnboardingComplete: false,
               isLoading: false,
             });
           }
         } catch (error) {
+          if (check !== latestAuthCheck) return;
           set({
             user: null,
             session: null,
             profile: null,
+            profileLoadFailed: false,
             isAuthenticated: false,
             isLoading: false,
           });

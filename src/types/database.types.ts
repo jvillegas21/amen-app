@@ -1,91 +1,215 @@
 // Database schema types based on PRD specifications
 
-export interface Database {
+import type { ContentReport } from '@/services/api/contentModerationService';
+import type { AppAnalytics, PrayerAnalytics } from '@/services/api/analyticsService';
+import type { FAQItem, HelpCategory } from '@/services/api/helpService';
+import type { NotificationSettings } from '@/services/notifications/notificationService';
+
+// supabase-js requires rows to be assignable to Record<string, unknown>,
+// which interfaces are not; this mapped type turns them into object types.
+type Flat<T> = { [K in keyof T]: T[K] };
+
+// D lists the columns the database fills in when an insert leaves them out.
+type Table<R, D extends keyof R = never, Rel extends Relationship[] = []> = {
+  Row: Flat<R>;
+  Insert: Flat<Omit<R, D> & Partial<Pick<R, D & keyof R>>>;
+  Update: Partial<Flat<R>>;
+  Relationships: Rel;
+};
+
+type Relationship = {
+  foreignKeyName: string;
+  columns: string[];
+  isOneToOne: boolean;
+  referencedRelation: string;
+  referencedColumns: string[];
+};
+
+// Name is only needed where a query names the constraint instead of the column.
+type BelongsTo<
+  Column extends string,
+  Target extends string,
+  Name extends string = `${Column}_fkey`,
+> = {
+  foreignKeyName: Name;
+  columns: [Column];
+  isOneToOne: false;
+  referencedRelation: Target;
+  referencedColumns: ['id'];
+};
+
+type Generated = 'id' | 'created_at';
+type Timestamps = 'id' | 'created_at' | 'updated_at';
+
+export type Database = {
   public: {
     Tables: {
-      profiles: {
-        Row: Profile;
-        Insert: Omit<Profile, 'id' | 'created_at' | 'updated_at'>;
-        Update: Partial<Omit<Profile, 'id'>>;
-      };
-      prayers: {
-        Row: Prayer;
-        Insert: Omit<Prayer, 'id' | 'created_at' | 'updated_at'>;
-        Update: Partial<Omit<Prayer, 'id'>>;
-      };
-      interactions: {
-        Row: Interaction;
-        Insert: Omit<Interaction, 'id' | 'created_at'>;
-        Update: Partial<Omit<Interaction, 'id'>>;
-      };
-      studies: {
-        Row: BibleStudy;
-        Insert: Omit<BibleStudy, 'id' | 'created_at'>;
-        Update: Partial<Omit<BibleStudy, 'id'>>;
-      };
-      groups: {
-        Row: Group;
-        Insert: Omit<Group, 'id' | 'created_at' | 'updated_at'>;
-        Update: Partial<Omit<Group, 'id'>>;
-      };
-      group_members: {
-        Row: GroupMember;
-        Insert: Omit<GroupMember, 'id' | 'joined_at'>;
-        Update: Partial<Omit<GroupMember, 'id'>>;
-      };
-      comments: {
-        Row: Comment;
-        Insert: Omit<Comment, 'id' | 'created_at' | 'updated_at'>;
-        Update: Partial<Omit<Comment, 'id'>>;
-      };
-      notifications: {
-        Row: Notification;
-        Insert: Omit<Notification, 'id' | 'created_at'>;
-        Update: Partial<Omit<Notification, 'id'>>;
-      };
-      support_tickets: {
-        Row: SupportTicket;
-        Insert: Omit<SupportTicket, 'id' | 'created_at' | 'updated_at'>;
-        Update: Partial<Omit<SupportTicket, 'id'>>;
-      };
-      reports: {
-        Row: Report;
-        Insert: Omit<Report, 'id' | 'created_at'>;
-        Update: Partial<Omit<Report, 'id'>>;
-      };
-      content_filters: {
-        Row: ContentFilter;
-        Insert: Omit<ContentFilter, 'id' | 'created_at'>;
-        Update: Partial<Omit<ContentFilter, 'id'>>;
-      };
-      user_analytics: {
-        Row: UserAnalytic;
-        Insert: Omit<UserAnalytic, 'id' | 'created_at'>;
-        Update: never;
-      };
-      follows: {
-        Row: Follow;
-        Insert: Omit<Follow, 'id' | 'created_at'>;
-        Update: never;
-      };
-      blocked_users: {
-        Row: BlockedUser;
-        Insert: Omit<BlockedUser, 'id' | 'created_at'>;
-        Update: never;
-      };
-      direct_messages: {
-        Row: DirectMessage;
-        Insert: Omit<DirectMessage, 'id' | 'created_at'>;
-        Update: Partial<Omit<DirectMessage, 'id'>>;
-      };
-      prayer_reminders: {
-        Row: PrayerReminder;
-        Insert: Omit<PrayerReminder, 'id' | 'created_at'>;
-        Update: Partial<Omit<PrayerReminder, 'id'>>;
-      };
+      profiles: Table<
+        Profile,
+        | 'created_at'
+        | 'updated_at'
+        | 'location_granularity'
+        | 'onboarding_completed'
+        | 'email_notifications'
+        | 'push_notifications'
+        | 'is_verified'
+      >;
+      prayers: Table<
+        // Joined and computed fields are not columns, and would collide with embeds.
+        Omit<
+          Prayer,
+          | 'user'
+          | 'comment_count'
+          | 'pray_count'
+          | 'like_count'
+          | 'share_count'
+          | 'save_count'
+          | 'user_interaction'
+          | 'user_interactions'
+        >,
+        Timestamps | 'location_granularity' | 'privacy_level' | 'status' | 'is_anonymous' | 'tags',
+        [BelongsTo<'user_id', 'profiles', 'prayers_user_id_fkey'>, BelongsTo<'group_id', 'groups'>]
+      >;
+      interactions: Table<
+        Interaction,
+        Generated,
+        [BelongsTo<'prayer_id', 'prayers'>, BelongsTo<'user_id', 'profiles'>]
+      >;
+      studies: Table<
+        BibleStudy,
+        Generated | 'is_featured' | 'view_count' | 'save_count',
+        [BelongsTo<'prayer_id', 'prayers'>, BelongsTo<'user_id', 'profiles'>]
+      >;
+      groups: Table<
+        Omit<Group, 'creator' | 'user_membership' | 'isJoined' | 'prayer_count'>,
+        Timestamps | 'privacy' | 'max_members' | 'member_count' | 'is_archived' | 'tags',
+        [BelongsTo<'creator_id', 'profiles'>]
+      >;
+      group_members: Table<
+        Omit<GroupMember, 'user' | 'group'>,
+        'id' | 'joined_at' | 'role' | 'notifications_enabled',
+        [BelongsTo<'group_id', 'groups'>, BelongsTo<'user_id', 'profiles'>]
+      >;
+      comments: Table<
+        Omit<Comment, 'user' | 'replies' | 'like_count'>,
+        Timestamps | 'is_edited',
+        [
+          BelongsTo<'prayer_id', 'prayers'>,
+          BelongsTo<'user_id', 'profiles'>,
+          BelongsTo<'parent_id', 'comments'>,
+        ]
+      >;
+      comment_likes: Table<
+        { id: string; comment_id: string; user_id: string; created_at: string },
+        Generated
+      >;
+      notifications: Table<
+        Notification,
+        Generated | 'payload' | 'read' | 'sent_push' | 'sent_email' | 'expires_at',
+        [
+          BelongsTo<'user_id', 'profiles'>,
+          BelongsTo<'sender_id', 'profiles'>,
+          BelongsTo<'prayer_id', 'prayers'>,
+          BelongsTo<'group_id', 'groups'>,
+        ]
+      >;
+      notification_settings: Table<
+        {
+          id: string;
+          user_id: string;
+          settings?: NotificationSettings;
+          updated_at?: string;
+        },
+        'id'
+      >;
+      support_tickets: Table<
+        SupportTicket,
+        Timestamps | 'priority' | 'status',
+        [BelongsTo<'user_id', 'profiles'>]
+      >;
+      reports: Table<Report, Generated | 'status'>;
+      content_reports: Table<
+        ContentReport,
+        Timestamps | 'status',
+        [
+          BelongsTo<'reporter_id', 'profiles'>,
+          BelongsTo<'reported_user_id', 'profiles'>,
+          BelongsTo<'reported_prayer_id', 'prayers'>,
+          BelongsTo<'reported_comment_id', 'comments'>,
+          BelongsTo<'reported_group_id', 'groups'>,
+        ]
+      >;
+      content_filters: Table<ContentFilter, Generated>;
+      user_analytics: Table<UserAnalytic, Generated | 'timestamp'>;
+      app_analytics: Table<AppAnalytics>;
+      prayer_analytics: Table<PrayerAnalytics>;
+      prayer_interactions: Table<
+        { id: string; prayer_id: string; user_id: string; type: Interaction['type']; created_at: string },
+        Generated
+      >;
+      follows: Table<
+        Follow,
+        Generated,
+        [BelongsTo<'follower_id', 'profiles'>, BelongsTo<'following_id', 'profiles'>]
+      >;
+      blocked_users: Table<
+        BlockedUser,
+        Generated,
+        [BelongsTo<'blocker_id', 'profiles'>, BelongsTo<'blocked_id', 'profiles'>]
+      >;
+      direct_messages: Table<DirectMessage, Generated | 'is_read'>;
+      prayer_reminders: Table<
+        Omit<PrayerReminder, 'prayer' | 'user'>,
+        Timestamps | 'is_active' | 'is_sent',
+        [BelongsTo<'prayer_id', 'prayers'>, BelongsTo<'user_id', 'profiles'>]
+      >;
+      saved_studies: Table<
+        { id: string; user_id: string; study_id: string; created_at: string },
+        Generated,
+        [BelongsTo<'study_id', 'studies'>, BelongsTo<'user_id', 'profiles'>]
+      >;
+      faq_items: Table<FAQItem, 'id' | 'helpful_count'>;
+      faq_helpful_votes: Table<{ id: string; faq_id: string; user_id: string }, 'id'>;
+      help_categories: Table<HelpCategory, 'id'>;
+      help_articles: Table<{ id: string; title: string; content: string }, 'id'>;
+      help_feedback: Table<
+        {
+          id: string;
+          user_id: string;
+          type: 'bug' | 'feature' | 'general';
+          subject: string;
+          message: string;
+          status: string;
+        },
+        'id'
+      >;
     };
+    Views: Record<never, never>;
+    Functions: {
+      get_user_feed_prayers: {
+        Args: { user_uuid: string; limit_count?: number; offset_count?: number };
+        Returns: GetUserFeedPrayersResponse[];
+      };
+      get_prayer_interaction_counts: {
+        Args: { prayer_uuid: string };
+        Returns: GetPrayerInteractionCountsResponse;
+      };
+      get_user_prayer_stats: {
+        Args: { user_uuid: string };
+        Returns: GetUserPrayerStatsResponse;
+      };
+      increment_faq_helpful_count: { Args: { faq_id: string }; Returns: undefined };
+      decrement_faq_helpful_count: { Args: { faq_id: string }; Returns: undefined };
+      increment_study_views: { Args: { study_id: string }; Returns: undefined };
+    };
+    Enums: Record<never, never>;
+    CompositeTypes: Record<never, never>;
   };
-}
+};
+
+// The profile columns that joins select
+export type ProfileSummary = Pick<Profile, 'id' | 'display_name' | 'avatar_url'> &
+  Partial<Profile>;
 
 // User Profile
 export interface Profile {
@@ -127,7 +251,7 @@ export interface Prayer {
   updated_at: string;
   expires_at?: string;
   // Joined data
-  user?: Profile;
+  user?: ProfileSummary;
   // Interaction counts (computed from interactions table)
   comment_count?: number;
   pray_count?: number;
@@ -203,7 +327,7 @@ export interface Group {
   created_at: string;
   updated_at: string;
   // Joined data
-  creator?: Profile;
+  creator?: ProfileSummary;
   user_membership?: GroupMember;
   // Computed fields for UI
   isJoined?: boolean;
@@ -220,7 +344,7 @@ export interface GroupMember {
   last_active?: string;
   notifications_enabled: boolean;
   // Joined data
-  user?: Profile;
+  user?: ProfileSummary;
   group?: Group;
 }
 

@@ -34,7 +34,7 @@ interface PrayerCardProps {
  * Optimized with React.memo to prevent unnecessary re-renders
  */
 const PrayerCard: React.FC<PrayerCardProps> = React.memo((
-  { prayer, onPress, onPrayPress, onCommentPress, onSharePress, onSavePress, isSaved, isPraying, isSharing, isSaving, onReportPress, onBlockUserPress }: PrayerCardProps
+  { prayer, onPress, onPrayPress, onCommentPress, onSharePress, onSavePress, isSaved, isPraying, isSharing, isSaving }: PrayerCardProps
 ) => {
   const { theme } = useTheme();
   const scaleAnim = useRef(new Animated.Value(1)).current;
@@ -49,24 +49,26 @@ const PrayerCard: React.FC<PrayerCardProps> = React.memo((
   const handlePressIn = useCallback(() => {
     Animated.parallel([
       Animated.spring(scaleAnim, {
-        toValue: theme.motionDesign?.transforms?.press?.scale || 0.96,
+        toValue: 0.96,
         useNativeDriver: true,
-        ...(theme.motionDesign?.springs?.snappy || { tension: 200, friction: 10, useNativeDriver: true }),
+        tension: 200,
+        friction: 10,
       }),
       Animated.timing(opacityAnim, {
-        toValue: theme.motionDesign?.transforms?.press?.opacity || 0.8,
+        toValue: 0.8,
         useNativeDriver: true,
         duration: 100, // Reduced from 200ms for instant feel
       }),
     ]).start();
-  }, [scaleAnim, opacityAnim, theme]);
+  }, [scaleAnim, opacityAnim]);
 
   const handlePressOut = useCallback(() => {
     Animated.parallel([
       Animated.spring(scaleAnim, {
         toValue: 1,
         useNativeDriver: true,
-        ...(theme.motionDesign?.springs?.gentle || { tension: 120, friction: 14, useNativeDriver: true }),
+        tension: 120,
+        friction: 14,
       }),
       Animated.timing(opacityAnim, {
         toValue: 1,
@@ -74,7 +76,7 @@ const PrayerCard: React.FC<PrayerCardProps> = React.memo((
         duration: 150, // Reduced from 300ms for quicker response
       }),
     ]).start();
-  }, [scaleAnim, opacityAnim, theme]);
+  }, [scaleAnim, opacityAnim]);
 
   const handlePress = useCallback(async () => {
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -167,7 +169,7 @@ const PrayerCard: React.FC<PrayerCardProps> = React.memo((
               accessibilityRole="button"
               accessibilityLabel={`${isSaved ? 'Remove from saved prayers' : 'Save prayer'}`}
               accessibilityHint={`Double tap to ${isSaved ? 'remove from' : 'add to'} your saved prayers`}
-              accessibilityState={{ pressed: isSaved, disabled: isSaving }}
+              accessibilityState={{ selected: isSaved, disabled: isSaving }}
             >
               <Ionicons
                 name={prayer.user_interactions?.isSaved ? "bookmark" : "bookmark-outline"}
@@ -203,7 +205,7 @@ const PrayerCard: React.FC<PrayerCardProps> = React.memo((
           accessibilityRole="button"
           accessibilityLabel={`${prayer.user_interaction?.type === 'PRAY' ? 'Remove prayer' : 'Pray for this'}`}
           accessibilityHint={`Double tap to ${prayer.user_interaction?.type === 'PRAY' ? 'remove your prayer' : 'add your prayer'}`}
-          accessibilityState={{ pressed: prayer.user_interaction?.type === 'PRAY', disabled: isPraying }}
+          accessibilityState={{ selected: prayer.user_interaction?.type === 'PRAY', disabled: isPraying }}
         >
           <Ionicons
             name={prayer.user_interactions?.isPrayed ? 'heart' : 'heart-outline'}

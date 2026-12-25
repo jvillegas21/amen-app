@@ -45,8 +45,8 @@ const CreateTicketScreen: React.FC<MainStackScreenProps<'CreateTicket'>> = ({ na
   const [showCategoryPicker, setShowCategoryPicker] = useState(false);
   const [showPriorityPicker, setShowPriorityPicker] = useState(false);
 
-  const titleInputRef = useRef<TextInput>(null);
-  const descriptionInputRef = useRef<TextInput>(null);
+  const titleInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const descriptionInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   const categories: TicketCategory[] = [
     {

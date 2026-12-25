@@ -3,7 +3,9 @@
  * Provides unified header styling and spacing for iOS and Android
  */
 
-import { Platform } from 'react-native';
+import React from 'react';
+import { Platform, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { EdgeInsets } from 'react-native-safe-area-context';
 import { theme } from '@/theme';
 
@@ -127,13 +129,9 @@ export const getHeaderHeight = (insets: EdgeInsets): number => {
  */
 export const createHeaderLeftAction = (
   onPress: () => void,
-  iconName: string = 'chevron-back',
+  iconName: keyof typeof Ionicons.glyphMap = 'chevron-back',
   accessibilityLabel: string = 'Go back'
 ) => {
-  const React = require('react');
-  const { TouchableOpacity } = require('react-native');
-  const { Ionicons } = require('@expo/vector-icons');
-
   return React.createElement(TouchableOpacity, {
     onPress,
     style: {
@@ -159,14 +157,10 @@ export const createHeaderLeftAction = (
  */
 export const createHeaderRightAction = (
   onPress: () => void,
-  iconName: string,
+  iconName: keyof typeof Ionicons.glyphMap,
   accessibilityLabel: string,
   accessibilityHint?: string
 ) => {
-  const React = require('react');
-  const { TouchableOpacity } = require('react-native');
-  const { Ionicons } = require('@expo/vector-icons');
-
   return React.createElement(TouchableOpacity, {
     onPress,
     style: {
@@ -190,14 +184,10 @@ export const createHeaderRightAction = (
  */
 export const createHeaderRightActions = (actions: Array<{
   onPress: () => void;
-  iconName: string;
+  iconName: keyof typeof Ionicons.glyphMap;
   accessibilityLabel: string;
   accessibilityHint?: string;
 }>) => {
-  const React = require('react');
-  const { View, TouchableOpacity } = require('react-native');
-  const { Ionicons } = require('@expo/vector-icons');
-
   return React.createElement(View, {
     style: {
       flexDirection: 'row',

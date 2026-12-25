@@ -1,7 +1,7 @@
 import React from 'react';
 import { createStackNavigator } from '@react-navigation/stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { TouchableOpacity, Platform } from 'react-native';
+import { TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MainStackParamList, MainTabParamList } from '@/types/navigation.types';
@@ -349,7 +349,7 @@ const MainNavigator: React.FC = () => {
         <Stack.Screen
           name="BibleStudyDetails"
           component={BibleStudyDetailsScreen}
-          options={({ navigation }) => ({
+          options={() => ({
             title: 'Bible Study',
             ...createColoredHeaderOptions(insets, '#D97706'),
           })}
