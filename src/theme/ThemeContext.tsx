@@ -1,9 +1,10 @@
-import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState, ReactNode } from 'react';
 import { Appearance } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors } from './colors';
 import { typography } from './typography';
 import { spacing, layout, borderRadius, shadows } from './spacing';
+import { Tokens, tokens } from './tokens';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type ColorScheme = 'light' | 'dark';
@@ -154,6 +155,18 @@ export const useTheme = (): ThemeContextType => {
     throw new Error('useTheme must be used within a ThemeProvider');
   }
   return context;
+};
+
+/** Design tokens for the active theme. The object is stable per theme. */
+export const useTokens = (): Tokens => tokens[useTheme().colorScheme];
+
+/**
+ * Builds a style sheet from the active tokens and rebuilds it only when the
+ * theme changes. Define `factory` outside the component.
+ */
+export const useThemedStyles = <T,>(factory: (t: Tokens) => T): T => {
+  const t = useTokens();
+  return useMemo(() => factory(t), [factory, t]);
 };
 
 // Hook for components that only need the theme object

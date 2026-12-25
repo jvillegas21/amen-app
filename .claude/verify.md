@@ -13,13 +13,39 @@ Run each from the project root.
 | `npm run lint` | ESLint, 0 errors (warnings remain) |
 | `npm run test:ci` | Jest with the coverage floor |
 | `npx jest --ci src/__tests__/app/boot.test.tsx` | Launch gate, retry, setup screen, error boundary |
+| `npx jest --ci src/__tests__/theme/contrast.test.ts src/__tests__/theme/reduced-motion.test.tsx` | Text and control-border contrast in both themes; reduced motion |
+| `npm run check:design` | Migrated code uses the design tokens (see below) |
 | `npm run check:bundle` | iOS and Android bundles build |
 | `npm run check:browser` | The web build boots in Chrome against the mock backend |
 
 `npm run test:database` talks to a live Supabase project. It is not part of verification.
 
 The contract in `.claude/runs/20261225-0449-amen-app-revival/contract.md` adds more
-commands (design, auth and prayer checks) as those units land.
+commands (auth and prayer checks) as those units land.
+
+## Design system
+
+`STYLE_GUIDE.md` describes the tokens and components. Entry points:
+
+| Need | Import |
+| --- | --- |
+| Components: `AppText`, `Button`, `IconButton`, `Input`, `Card`, `Avatar`, `SegmentedControl`, `EmptyState`, `ErrorState`, `LoadingState`, `Skeleton`, `SkeletonCard`, `Sheet`, `ActionSheet`, `useToast` | `@/components/ui` |
+| Tokens for the active theme: `useTokens()`, `useThemedStyles(makeStyles)` | `@/theme/ThemeContext` |
+| The `Tokens` type | `@/theme/tokens` |
+| Animation: `transition(value, toValue, duration, reduceMotion)` | `@/theme/motion` |
+| `useReducedMotion()` | `@/hooks/useReducedMotion` |
+| Header options and the navigation theme: `createHeaderOptions(t)`, `createNavigationTheme(t)` | `@/navigation/headerUtils` |
+| The five tabs | `@/components/navigation/TabBar` |
+
+`scripts/check-design.js` fails on a raw colour, a literal font size, an emoji, a
+static `theme` or `colors` import, or `Alert.alert`, in every path listed in
+`scripts/design-scope/*.txt`. When a screen is migrated, add its path to a file
+there (one path per line; one file per area keeps parallel work from colliding).
+
+`App.tsx` mounts `ThemeProvider`, `ReducedMotionProvider`, `SafeAreaProvider` and
+`ToastProvider`. A test that renders a ui component needs `ThemeProvider`; one
+that uses a sheet, a toast or the tab bar also needs `ToastProvider` and the
+safe-area mock. `src/__tests__/components/ui.test.tsx` shows the setup.
 
 ## Browser check and mock backend
 

@@ -1,6 +1,8 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
-import { useTheme } from '@/theme/ThemeContext';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { AppText, ErrorState } from '@/components/ui';
+import { useThemedStyles } from '@/theme/ThemeContext';
+import { Tokens } from '@/theme/tokens';
 
 interface Props {
   children: ReactNode;
@@ -14,43 +16,21 @@ interface State {
 
 /** Default error UI. A function component so it can follow the active theme. */
 const ErrorFallback: React.FC<{ error: Error; onRetry: () => void }> = ({ error, onRetry }) => {
-  const { theme } = useTheme();
+  const styles = useThemedStyles(makeStyles);
 
   return (
-    <View
-      style={[
-        styles.container,
-        { backgroundColor: theme.colors.background.primary, padding: theme.spacing[6] },
-      ]}
-    >
-      <Text
-        accessibilityRole="header"
-        style={[theme.typography.heading.h1, styles.text, { color: theme.colors.text.primary }]}
-      >
-        Something went wrong
-      </Text>
-      <Text
-        style={[theme.typography.body.medium, styles.text, { color: theme.colors.text.secondary }]}
-      >
-        We're sorry, but something unexpected happened.
-      </Text>
-
-      <TouchableOpacity
-        style={[styles.retryButton, { backgroundColor: theme.colors.primary[600] }]}
-        onPress={onRetry}
-        accessibilityRole="button"
-        accessibilityLabel="Try again"
-      >
-        <Text style={[theme.typography.button.medium, { color: theme.colors.text.inverse }]}>
-          Try Again
-        </Text>
-      </TouchableOpacity>
+    <View style={styles.container}>
+      <ErrorState
+        message="We're sorry, but something unexpected happened."
+        onRetry={onRetry}
+        style={styles.state}
+      />
 
       {__DEV__ && (
         <ScrollView style={styles.errorDetails}>
-          <Text style={[theme.typography.caption.medium, { color: theme.colors.text.secondary }]}>
+          <AppText variant="caption" color="textSecondary">
             {error.toString()}
-          </Text>
+          </AppText>
         </ScrollView>
       )}
     </View>
@@ -103,29 +83,21 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  text: {
-    textAlign: 'center',
-    marginBottom: 16,
-  },
-  retryButton: {
-    minHeight: 44,
-    minWidth: 120,
-    borderRadius: 12,
-    paddingHorizontal: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  errorDetails: {
-    marginTop: 20,
-    maxHeight: 200,
-    flexGrow: 0,
-  },
-});
+const makeStyles = (t: Tokens) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      justifyContent: 'center',
+      backgroundColor: t.color.bg,
+      padding: t.space[6],
+    },
+    state: {
+      flexGrow: 0,
+    },
+    errorDetails: {
+      maxHeight: 200,
+      flexGrow: 0,
+    },
+  });
 
 export default ErrorBoundary;

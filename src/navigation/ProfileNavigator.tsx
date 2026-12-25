@@ -1,11 +1,9 @@
 import React from 'react';
 import { createStackNavigator } from '@react-navigation/stack';
-import { TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProfileStackParamList } from '@/types/navigation.types';
-import { theme } from '@/theme';
-import { createStackScreenOptions } from './headerUtils';
+import { IconButton } from '@/components/ui';
+import { useTokens } from '@/theme/ThemeContext';
+import { createHeaderOptions } from './headerUtils';
 
 // Profile Screen imports
 import MyProfileScreen from '@/screens/profile/MyProfileScreen';
@@ -21,12 +19,12 @@ const Stack = createStackNavigator<ProfileStackParamList>();
  * Profile Navigator - Manages user profile navigation
  */
 const ProfileNavigator: React.FC = () => {
-  const insets = useSafeAreaInsets();
+  const t = useTokens();
 
   return (
     <Stack.Navigator
       initialRouteName="MyProfile"
-      screenOptions={createStackScreenOptions(insets)}
+      screenOptions={createHeaderOptions(t)}
     >
       <Stack.Screen
         name="MyProfile"
@@ -34,22 +32,12 @@ const ProfileNavigator: React.FC = () => {
         options={({ navigation }) => ({
           title: 'My Profile',
           headerRight: () => (
-            <TouchableOpacity
-              onPress={() => navigation.navigate('Statistics')}
-              style={{
-                padding: theme.spacing[2],
-                marginRight: theme.spacing[1],
-              }}
+            <IconButton
+              icon="analytics-outline"
               accessibilityLabel="Statistics"
-              accessibilityRole="button"
               accessibilityHint="View prayer statistics"
-            >
-              <Ionicons
-                name="analytics"
-                size={24}
-                color={theme.colors.text.inverse}
-              />
-            </TouchableOpacity>
+              onPress={() => navigation.navigate('Statistics')}
+            />
           ),
         })}
       />

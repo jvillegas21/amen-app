@@ -1,13 +1,11 @@
 import React from 'react';
 import { createStackNavigator } from '@react-navigation/stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MainStackParamList, MainTabParamList } from '@/types/navigation.types';
-import { theme } from '@/theme';
+import { IconButton } from '@/components/ui';
+import { useTokens } from '@/theme/ThemeContext';
 import CustomTabBar from '@/components/navigation/CustomTabBar';
-import { createTabScreenOptions, createStackScreenOptions, createColoredHeaderOptions } from './headerUtils';
+import { createHeaderOptions } from './headerUtils';
 
 // Tab Screen imports
 import HomeScreen from '@/screens/main/HomeScreen';
@@ -73,38 +71,26 @@ const Stack = createStackNavigator<MainStackParamList>();
  * Main Tab Navigator - Primary tab-based navigation
  */
 const MainTabNavigator: React.FC = () => {
-  const insets = useSafeAreaInsets();
+  const t = useTokens();
 
   return (
     <Tab.Navigator
       tabBar={(props) => <CustomTabBar {...props} />}
-      screenOptions={createTabScreenOptions(insets)}
+      screenOptions={createHeaderOptions(t)}
     >
       <Tab.Screen
         name="Home"
         component={HomeScreen}
         options={({ navigation }) => ({
-          title: 'Amenity',
+          title: 'Amen',
           headerShown: true,
-          tabBarLabel: 'Home',
-          tabBarAccessibilityLabel: 'Home, tab 1 of 4',
           headerRight: () => (
-            <TouchableOpacity
-              onPress={() => navigation.navigate('Search' as any)}
-              style={{
-                padding: theme.spacing[2],
-                marginRight: theme.spacing[1],
-              }}
+            <IconButton
+              icon="search"
               accessibilityLabel="Search"
-              accessibilityRole="button"
               accessibilityHint="Search prayers, people, and groups"
-            >
-              <Ionicons
-                name="search"
-                size={24}
-                color={theme.colors.text.inverse}
-              />
-            </TouchableOpacity>
+              onPress={() => navigation.navigate('Search' as any)}
+            />
           ),
         })}
       />
@@ -114,25 +100,13 @@ const MainTabNavigator: React.FC = () => {
         options={({ navigation }) => ({
           title: 'Discover',
           headerShown: true,
-          tabBarLabel: 'Discover',
-          tabBarAccessibilityLabel: 'Discover, tab 2 of 4',
           headerRight: () => (
-            <TouchableOpacity
-              onPress={() => navigation.navigate('Search' as any)}
-              style={{
-                padding: theme.spacing[2],
-                marginRight: theme.spacing[1],
-              }}
+            <IconButton
+              icon="search"
               accessibilityLabel="Search"
-              accessibilityRole="button"
               accessibilityHint="Search content and users"
-            >
-              <Ionicons
-                name="search"
-                size={24}
-                color={theme.colors.text.inverse}
-              />
-            </TouchableOpacity>
+              onPress={() => navigation.navigate('Search' as any)}
+            />
           ),
         })}
       />
@@ -142,24 +116,13 @@ const MainTabNavigator: React.FC = () => {
         options={({ navigation }) => ({
           title: 'Create',
           headerShown: true,
-          tabBarButton: () => null, // Hide the default tab button since we use floating button
           headerRight: () => (
-            <TouchableOpacity
-              onPress={() => navigation.goBack()}
-              style={{
-                padding: theme.spacing[2],
-                marginRight: theme.spacing[1],
-              }}
+            <IconButton
+              icon="close"
               accessibilityLabel="Close"
-              accessibilityRole="button"
               accessibilityHint="Close create screen"
-            >
-              <Ionicons
-                name="close"
-                size={24}
-                color={theme.colors.text.inverse}
-              />
-            </TouchableOpacity>
+              onPress={() => navigation.goBack()}
+            />
           ),
         })}
       />
@@ -169,8 +132,6 @@ const MainTabNavigator: React.FC = () => {
         options={{
           title: 'Groups',
           headerShown: false, // Groups has its own navigation header
-          tabBarLabel: 'Groups',
-          tabBarAccessibilityLabel: 'Groups, tab 3 of 4',
         }}
       />
       <Tab.Screen
@@ -179,8 +140,6 @@ const MainTabNavigator: React.FC = () => {
         options={{
           title: 'Profile',
           headerShown: false, // Profile has its own navigation header
-          tabBarLabel: 'Profile',
-          tabBarAccessibilityLabel: 'Profile, tab 4 of 4',
         }}
       />
     </Tab.Navigator>
@@ -192,7 +151,7 @@ const MainTabNavigator: React.FC = () => {
  * Implements Single Responsibility Principle: Manages authenticated app navigation
  */
 const MainNavigator: React.FC = () => {
-  const insets = useSafeAreaInsets();
+  const t = useTokens();
 
   return (
     <Stack.Navigator
@@ -208,7 +167,7 @@ const MainNavigator: React.FC = () => {
       <Stack.Group
         screenOptions={{
           headerShown: true,
-          ...createStackScreenOptions(insets),
+          ...createHeaderOptions(t),
         }}
       >
         {/* Create/Edit Screens */}
@@ -225,38 +184,22 @@ const MainNavigator: React.FC = () => {
         <Stack.Screen
           name="CreateBibleStudy"
           component={CreateBibleStudyScreen}
-          options={{
-            title: 'Create Bible Study',
-            ...createColoredHeaderOptions(insets, '#D97706'),
-            headerBackTitle: 'Back',
-          }}
+          options={{ title: 'Create Bible Study', headerBackTitle: 'Back' }}
         />
         <Stack.Screen
           name="AIStudyAssistant"
           component={AIStudyAssistantScreen}
-          options={{
-            title: 'AI Study Assistant',
-            ...createColoredHeaderOptions(insets, '#5B21B6'),
-            headerBackTitle: 'Back',
-          }}
+          options={{ title: 'AI Study Assistant', headerBackTitle: 'Back' }}
         />
         <Stack.Screen
           name="CreateEvent"
           component={CreateEventScreen}
-          options={{
-            title: 'Create Event',
-            ...createColoredHeaderOptions(insets, '#DC2626'),
-            headerBackTitle: 'Back',
-          }}
+          options={{ title: 'Create Event', headerBackTitle: 'Back' }}
         />
         <Stack.Screen
           name="CreateGroup"
           component={CreateGroupScreen}
-          options={{
-            title: 'Create Group',
-            ...createColoredHeaderOptions(insets, '#059669'),
-            headerBackTitle: 'Back',
-          }}
+          options={{ title: 'Create Group', headerBackTitle: 'Back' }}
         />
         <Stack.Screen
           name="EditGroup"
@@ -349,10 +292,7 @@ const MainNavigator: React.FC = () => {
         <Stack.Screen
           name="BibleStudyDetails"
           component={BibleStudyDetailsScreen}
-          options={() => ({
-            title: 'Bible Study',
-            ...createColoredHeaderOptions(insets, '#D97706'),
-          })}
+          options={{ title: 'Bible Study' }}
         />
         <Stack.Screen
           name="BibleStudyList"
@@ -360,21 +300,14 @@ const MainNavigator: React.FC = () => {
           options={({ navigation }) => ({
             title: 'Bible Studies',
             headerBackTitle: 'Back',
-            ...createColoredHeaderOptions(insets, '#D97706'),
             headerRight: () => (
-              <TouchableOpacity
-                style={{
-                  padding: theme.spacing[2],
-                  marginRight: theme.spacing[1],
-                }}
-                onPress={() => navigation.navigate('CreateBibleStudy', {})}
-                accessibilityLabel="Create Bible Study"
-                accessibilityRole="button"
+              <IconButton
+                icon="add"
+                accessibilityLabel="Create Bible study"
                 accessibilityHint="Create a new Bible study"
-              >
-                <Ionicons name="add" size={24} color="#FFFFFF" />
-              </TouchableOpacity>
-            )
+                onPress={() => navigation.navigate('CreateBibleStudy', {})}
+              />
+            ),
           })}
         />
         <Stack.Screen
@@ -392,10 +325,6 @@ const MainNavigator: React.FC = () => {
             headerShown: true,
             headerBackTitle: 'Back',
             title: route.params.categoryName,
-            ...createColoredHeaderOptions(
-              insets,
-              route.params.categoryColor || '#5B21B6'
-            ),
           })}
         />
 
@@ -423,7 +352,7 @@ const MainNavigator: React.FC = () => {
         <Stack.Screen
           name="About"
           component={AboutScreen}
-          options={{ title: 'About Amenity', headerBackTitle: 'Back' }}
+          options={{ title: 'About Amen', headerBackTitle: 'Back' }}
         />
         <Stack.Screen
           name="Help"

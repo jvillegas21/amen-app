@@ -1,15 +1,15 @@
 module.exports = {
   expo: {
-    name: 'Amen - Prayer Community',
+    name: 'Amen',
     slug: 'amen-prayer-app',
     version: '1.0.0',
     orientation: 'portrait',
     icon: './assets/icon.png',
-    userInterfaceStyle: 'light',
+    userInterfaceStyle: 'automatic',
     entryPoint: './index.js',
     description:
       'A community-driven prayer app where users can share prayer requests, support each other, and build meaningful connections through faith. Join groups, share prayers, and discover the power of collective prayer.',
-    primaryColor: '#6366F1',
+    primaryColor: '#7C3AED',
     scheme: 'amen-prayer-app',
     privacy: 'public',
     experiments: {
@@ -18,7 +18,7 @@ module.exports = {
     splash: {
       image: './assets/splash-icon.png',
       resizeMode: 'contain',
-      backgroundColor: '#ffffff',
+      backgroundColor: '#FBF7F0',
     },
     ios: {
       supportsTablet: true,
@@ -105,7 +105,7 @@ module.exports = {
         'expo-notifications',
         {
           icon: './assets/notification-icon.png',
-          color: '#6366F1',
+          color: '#7C3AED',
         },
       ],
       [

@@ -1,13 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { useTheme } from '@/theme/ThemeContext';
+import { StyleSheet, View } from 'react-native';
+import { ErrorState, LoadingState } from '@/components/ui';
+import { useTokens } from '@/theme/ThemeContext';
 
 import { RootStackParamList } from '@/types/navigation.types';
 import { useAuthStore } from '@/store/auth/authStore';
 import AuthNavigator from './AuthNavigator';
+import { createNavigationTheme } from './headerUtils';
 import MainNavigator from './MainNavigator';
 import { navigationRef } from './navigationRef';
 
@@ -39,7 +41,8 @@ const InnerNavigator: React.FC<{ isAuthenticated: boolean }> = ({ isAuthenticate
 
 const RootNavigator: React.FC = () => {
   const { isAuthenticated, checkAuthStatus } = useAuthStore();
-  const { theme } = useTheme();
+  const t = useTokens();
+  const navigationTheme = useMemo(() => createNavigationTheme(t), [t]);
   // Only the launch check gates rendering. Later auth loading must not unmount
   // navigation, or the current screen and its typed values are lost.
   const [boot, setBoot] = useState<'loading' | 'ready' | 'unreachable'>('loading');
@@ -75,32 +78,19 @@ const RootNavigator: React.FC = () => {
 
   if (boot !== 'ready') {
     return (
-      <View style={[styles.center, { backgroundColor: theme.colors.background.primary }]}>
+      <View style={[styles.fill, { backgroundColor: t.color.bg }]}>
         {boot === 'loading' ? (
-          <ActivityIndicator
-            testID="boot-loading"
-            size="large"
-            color={theme.colors.primary[600]}
-          />
+          <LoadingState testID="boot-loading" />
         ) : (
-          <>
-            <Text style={[theme.typography.body.medium, styles.message, { color: theme.colors.text.primary }]}>
-              We could not reach the server. Check your connection and try again.
-            </Text>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Retry"
-              onPress={() => {
-                setBoot('loading');
-                setAttempt((n) => n + 1);
-              }}
-              style={[styles.button, { backgroundColor: theme.colors.primary[600] }]}
-            >
-              <Text style={[theme.typography.button.medium, { color: theme.colors.text.inverse }]}>
-                Retry
-              </Text>
-            </TouchableOpacity>
-          </>
+          <ErrorState
+            title="We could not reach the server"
+            message="Check your connection and try again."
+            retryLabel="Retry"
+            onRetry={() => {
+              setBoot('loading');
+              setAttempt((n) => n + 1);
+            }}
+          />
         )}
       </View>
     );
@@ -108,7 +98,7 @@ const RootNavigator: React.FC = () => {
 
   return (
     <SafeAreaProvider>
-      <NavigationContainer ref={navigationRef}>
+      <NavigationContainer ref={navigationRef} theme={navigationTheme}>
         <InnerNavigator isAuthenticated={isAuthenticated} />
       </NavigationContainer>
     </SafeAreaProvider>
@@ -116,23 +106,8 @@ const RootNavigator: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  center: {
+  fill: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  message: {
-    textAlign: 'center',
-    marginBottom: 24,
-  },
-  button: {
-    minHeight: 44,
-    minWidth: 120,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 24,
   },
 });
 

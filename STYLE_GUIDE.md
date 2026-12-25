@@ -1,456 +1,202 @@
-# Amen - Prayer Community App Style Guide
+# Amen Style Guide
 
-## Overview
-This style guide defines the design system and visual standards for the Amen prayer community app. It ensures consistency across all platforms and provides guidelines for app store submission compliance.
+The design system for the Amen app. The code is the source of truth: every value
+here lives in `src/theme/`, and `npm run check:design` keeps migrated code on it.
 
-## Design Principles
+## Concept
 
-### 1. Accessibility First
-- All color combinations meet WCAG AA standards (4.5:1 contrast ratio)
-- Minimum touch target size of 44px for all interactive elements
-- Support for system font scaling and screen readers
-- High contrast mode support
+A prayer moves through three states: **Shared → Prayed for → Answered**.
 
-### 2. Spiritual & Welcoming
-- Warm, inclusive color palette that reflects spiritual values
-- Gentle, rounded corners and soft shadows
-- Calming typography that's easy to read during prayer
-- Respectful use of religious iconography
+- **Purple means prayer.** Primary actions, the active tab, links.
+- **Gold means answered prayer and scripture.** Nothing else is gold.
+- Warm cream surfaces in light, deep plum in dark. No pure white or black.
+- Serif (Lora) for the words that matter: prayers, scripture, titles. System sans
+  for everything you operate.
 
-### 3. Modern & Clean
-- Minimalist design with purposeful white space
-- Consistent spacing using 4px base unit
-- Subtle animations and micro-interactions
-- Platform-appropriate design patterns
+## Using the tokens
 
-## Color System
+```tsx
+import { StyleSheet, View } from 'react-native';
+import { AppText, Button } from '@/components/ui';
+import { useThemedStyles } from '@/theme/ThemeContext';
+import { Tokens } from '@/theme/tokens';
 
-### Primary Brand Colors
-```typescript
-primary: {
-  50: '#F8FAFC',   // Lightest tint
-  100: '#F1F5F9',
-  200: '#E2E8F0',
-  300: '#CBD5E1',
-  400: '#94A3B8',
-  500: '#64748B',
-  600: '#5B21B6',  // Main brand purple
-  700: '#4C1D95',
-  800: '#3730A3',
-  900: '#1E1B4B',  // Darkest shade
-}
+const Example = () => {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.box}>
+      <AppText variant="title2">Pray with us</AppText>
+      <Button label="Share a prayer" onPress={share} />
+    </View>
+  );
+};
+
+// Outside the component, so the sheet is rebuilt only when the theme changes
+const makeStyles = (t: Tokens) =>
+  StyleSheet.create({
+    box: { backgroundColor: t.color.card, borderRadius: t.radius.md, padding: t.space[4] },
+  });
 ```
 
-### Semantic Colors
-```typescript
-success: '#10B981'    // Answered prayers
-warning: '#F59E0B'    // Pending prayers
-error: '#EF4444'      // Urgent prayers
-info: '#3B82F6'       // Information
-```
+- `useTokens()` returns the tokens for the active theme: `t.color`, `t.type`,
+  `t.fontSize`, `t.radius`, `t.space`, `t.icon`, `t.minTouch`, `t.motion`, `t.shadow`.
+- `useThemedStyles(makeStyles)` builds a style sheet from them.
+- Do not import `theme` or `colors` from `@/theme`. They are light-only and exist
+  for screens that have not been migrated yet.
 
-### Prayer-Specific Colors
-```typescript
-prayer: {
-  answered: '#10B981',  // Green - prayers that have been answered
-  pending: '#F59E0B',   // Amber - prayers awaiting response
-  private: '#6B7280',   // Gray - private prayers
-  public: '#5B21B6',    // Purple - public prayers
-  urgent: '#EF4444',    // Red - urgent prayer requests
-}
-```
+## Color
 
-### Light Theme Colors
-```typescript
-light: {
-  background: {
-    primary: '#FFFFFF',    // Main background
-    secondary: '#F9FAFB',  // Secondary background
-    tertiary: '#F3F4F6',   // Tertiary background
-  },
-  surface: {
-    primary: '#FFFFFF',    // Cards, modals
-    secondary: '#F9FAFB',  // Input backgrounds
-    card: '#FFFFFF',       // Prayer cards
-  },
-  text: {
-    primary: '#111827',    // Main text
-    secondary: '#6B7280',  // Secondary text
-    tertiary: '#9CA3AF',   // Tertiary text
-    inverse: '#FFFFFF',    // Text on dark backgrounds
-  },
-  border: {
-    primary: '#E5E7EB',    // Main borders
-    secondary: '#D1D5DB',  // Secondary borders
-    focus: '#5B21B6',      // Focus states
-  }
-}
-```
+Defined in `src/theme/palette.ts`. Use the role, never the value.
 
-### Dark Theme Colors
-```typescript
-dark: {
-  background: {
-    primary: '#111827',    // Main background
-    secondary: '#1F2937',  // Secondary background
-    tertiary: '#374151',   // Tertiary background
-  },
-  surface: {
-    primary: '#1F2937',    // Cards, modals
-    secondary: '#374151',  // Input backgrounds
-    card: '#1F2937',       // Prayer cards
-  },
-  text: {
-    primary: '#F9FAFB',    // Main text
-    secondary: '#D1D5DB',  // Secondary text
-    tertiary: '#9CA3AF',   // Tertiary text
-    inverse: '#111827',    // Text on light backgrounds
-  },
-  border: {
-    primary: '#374151',    // Main borders
-    secondary: '#4B5563',  // Secondary borders
-    focus: '#A855F7',      // Focus states
-  }
-}
-```
+| Role | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `bg` | `#FBF7F0` | `#17121F` | Page background, header |
+| `card` | `#FFFDF9` | `#211A2C` | Cards, sheets, inputs, tab bar |
+| `sunk` | `#F3ECE1` | `#2B2338` | Wells, pressed state, avatar fallback |
+| `text` | `#241B2F` | `#F7F2EA` | Main text |
+| `textSecondary` | `#5B5066` | `#CFC5D8` | Supporting text, inactive tabs |
+| `textTertiary` | `#6F6479` | `#A99DB5` | Timestamps, placeholders |
+| `primary` | `#7C3AED` | `#B794F6` | Prayer: main buttons, links, active tab |
+| `onPrimary` | `#FFFFFF` | `#1E1033` | Text and icons on `primary` |
+| `primarySoft` | `#EFE7FD` | `#33264D` | Selected row, active tab pill |
+| `gold` | `#A16207` | `#E3B552` | Answered: fills only |
+| `onGold` | `#FFFFFF` | `#1E1033` | Text and icons on `gold` |
+| `goldText` | `#854D0E` | `#E3B552` | Gold text: scripture, "Answered" |
+| `goldSoft` | `#F7EBCB` | `#3A2F1C` | Tint behind answered content |
+| `success` | `#047857` | `#4ADE9F` | Success text and icons |
+| `error` | `#B91C1C` | `#FCA5A5` | Error text, destructive fill |
+| `onError` | `#FFFFFF` | `#1E1033` | Text on the destructive fill |
+| `warning` | `#92400E` | `#FBBF24` | Warning text and icons |
+| `border` | `#8F8499` | `#7D718A` | Outlines of inputs and buttons (3:1) |
+| `divider` | `#E4DACB` | `#3A3048` | Hairlines and skeletons. Decorative only |
+| `scrim` | plum, 55% | near-black, 70% | Behind sheets |
+| `shadow` | plum, 10% | black, 40% | Shadow colour |
+
+### Contrast
+
+`src/__tests__/theme/contrast.test.ts` computes every pair below in both themes.
+A new colour role fails that test until it is given a pair or listed as decorative.
+
+- Text (4.5:1): `text`, `textSecondary`, `textTertiary`, `primary`, `goldText`,
+  `success`, `error` and `warning` on `bg`, `card` and `sunk`; `onPrimary` on
+  `primary`; `onGold` on `gold`; `onError` on `error`; `text` and `primary` on
+  `primarySoft`; `text` and `goldText` on `goldSoft`.
+- Non-text (3:1): `border`, `primary`, `gold`, `success`, `error` and `warning`
+  against `bg`, `card` and `sunk`.
+
+The tightest pairs: `border` on `sunk` in light is 3.02:1, and `gold` as text on
+`sunk` in light would be 4.20:1, which is why gold text uses `goldText`.
+
+Never use colour alone to carry meaning. Pair it with an icon or words.
 
 ## Typography
 
-### Font Scale
-```typescript
-fontSizes: {
-  xs: 12,    // Captions, labels
-  sm: 14,    // Small text
-  base: 16,  // Body text
-  lg: 18,    // Large body
-  xl: 20,    // Small headings
-  '2xl': 24, // Medium headings
-  '3xl': 30, // Large headings
-  '4xl': 36, // Display text
-  '5xl': 48, // Hero text
-  '6xl': 60, // Large display
-}
-```
+Defined in `src/theme/tokens.ts`. Sizes: 12, 14, 16, 18, 22, 28, 34.
 
-### Typography Styles
+| Variant | Font | Size / line | Use |
+| --- | --- | --- | --- |
+| `display` | Lora SemiBold | 34 / 42 | Welcome, celebration |
+| `title1` | Lora SemiBold | 28 / 36 | Screen titles in content |
+| `title2` | Lora SemiBold | 22 / 30 | Section and empty-state titles |
+| `title3` | Lora SemiBold | 18 / 26 | Header, sheet and card titles |
+| `prayer` | Lora Regular | 18 / 28 | The text of a prayer |
+| `scripture` | Lora Italic | 16 / 26 | Bible verses |
+| `body` | System 400 | 16 / 24 | Default text |
+| `bodyStrong` | System 600 | 16 / 24 | Emphasis, list actions |
+| `label` | System 500 | 14 / 20 | Hints, errors, toasts |
+| `labelStrong` | System 600 | 14 / 20 | Field labels, names |
+| `caption` | System 400 | 12 / 16 | Timestamps, tab labels |
+| `captionStrong` | System 600 | 12 / 16 | Active tab label, badges |
+| `button` | System 600 | 16 / 24 | Button labels |
 
-#### Display Text
-- **Large Display**: 48px, Bold, -0.5 letter spacing
-- **Medium Display**: 36px, Bold, -0.25 letter spacing
-- **Small Display**: 30px, Semibold, -0.25 letter spacing
+- Use `<AppText variant="…" color="…">`. It applies the type token and a colour role.
+- Lora is loaded in `App.tsx`. Each weight is its own font family, so never add
+  `fontWeight` to a serif style.
+- Text scales with the system text size. Do not set `allowFontScaling={false}`,
+  and use `minHeight`, not `height`, on anything that holds text.
 
-#### Headings
-- **H1**: 24px, Bold, -0.25 letter spacing
-- **H2**: 20px, Semibold, -0.25 letter spacing
-- **H3**: 18px, Semibold
-- **H4**: 16px, Semibold
-- **H5**: 14px, Semibold
-- **H6**: 12px, Semibold, Uppercase, 0.5 letter spacing
+## Shape, spacing and elevation
 
-#### Body Text
-- **Large Body**: 18px, Normal weight
-- **Medium Body**: 16px, Normal weight
-- **Small Body**: 14px, Normal weight
+- **Radius** (`t.radius`): `sm` 12 for buttons, inputs and toasts; `md` 20 for
+  cards; `lg` 28 for the top of sheets; `full` for pills and avatars.
+- **Spacing** (`t.space`): a 4pt scale. `t.space[1]` is 4, `[2]` 8, `[3]` 12,
+  `[4]` 16 (screen gutter and card padding), `[6]` 24, `[8]` 32.
+- **Icons** (`t.icon`): `sm` 16, `md` 20, `lg` 24, `xl` 32. Ionicons only; outline
+  by default, filled for the active state. No emoji.
+- **Tap targets** (`t.minTouch`): 44pt on iOS and web, 48dp on Android.
+- **Shadow** (`t.shadow`): `card` for cards, `raised` for sheets and toasts. In
+  dark, surfaces are told apart by their colour and a `divider` hairline.
 
-#### Labels
-- **Large Label**: 16px, Medium weight
-- **Medium Label**: 14px, Medium weight
-- **Small Label**: 12px, Medium weight
+## Motion
 
-#### Buttons
-- **Large Button**: 16px, Semibold
-- **Medium Button**: 14px, Semibold
-- **Small Button**: 12px, Semibold
+Defined in `src/theme/motion.ts`, with React Native `Animated`.
 
-## Spacing System
+| Token | Duration | Use |
+| --- | --- | --- |
+| `t.motion.fast` | 120 ms | Press feedback, leaving |
+| `t.motion.base` | 220 ms | Sheets, toasts, most changes |
+| `t.motion.slow` | 360 ms | Entrances, the answered celebration |
 
-### Base Unit: 4px
-All spacing values are multiples of 4px for visual consistency.
+- Enter with `t.motion.easing.enter`, leave with `t.motion.easing.exit`.
+- Animate with `transition(value, toValue, duration, reduceMotion)`. Get
+  `reduceMotion` from `useReducedMotion()` (`src/hooks/useReducedMotion.ts`). When
+  it is true the value jumps to its end state. Skip loops and particles entirely.
+- Animate opacity and transform only. Pressing must never move the layout.
 
-```typescript
-spacing: {
-  0: 0,      // No spacing
-  px: 1,     // 1px
-  0.5: 2,    // 2px
-  1: 4,      // 4px
-  1.5: 6,    // 6px
-  2: 8,      // 8px
-  2.5: 10,   // 10px
-  3: 12,     // 12px
-  3.5: 14,   // 14px
-  4: 16,     // 16px
-  5: 20,     // 20px
-  6: 24,     // 24px
-  8: 32,     // 32px
-  10: 40,    // 40px
-  12: 48,    // 48px
-  16: 64,    // 64px
-  20: 80,    // 80px
-  24: 96,    // 96px
-}
-```
+## Components
 
-### Semantic Spacing
-```typescript
-layout: {
-  containerPadding: 16,    // Screen padding
-  cardPadding: 16,         // Card internal padding
-  cardMargin: 12,          // Space between cards
-  inputPadding: 12,        // Input field padding
-  buttonPadding: 16,       // Button padding
-  minTouchTarget: 44,      // Minimum touch target
-}
-```
+All in `src/components/ui`, exported from `@/components/ui`.
 
-## Border Radius
+| Component | Notes |
+| --- | --- |
+| `AppText` | Text in a type variant and a colour role |
+| `Button` | `primary`, `secondary`, `ghost`, `danger`, `gold`; `icon`, `loading`, `disabled` |
+| `IconButton` | Icon-only; `accessibilityLabel` is required; `filled` for the main action |
+| `Input` | Visible label, hint, inline `error`; show/hide for passwords; forwards its ref |
+| `Card` | Surface for content; pass `onPress` and a label to make it a button |
+| `Avatar` | Picture, then initials, then an icon; `kind="group"` |
+| `SegmentedControl` | Two to four views of the same content; the highlight slides, or jumps under reduced motion |
+| `EmptyState` | Icon, title, message and one action |
+| `ErrorState` | Says what failed; `onRetry` adds a retry button (`retryLabel`) |
+| `LoadingState` | Spinner with a label. Prefer a skeleton where the layout is known |
+| `Skeleton`, `SkeletonCard` | Placeholders that pulse, or stand still under reduced motion |
+| `Sheet` | Bottom sheet with a title and a close button |
+| `ActionSheet` | Choices or a destructive confirmation. Use it instead of `Alert.alert` |
+| `ToastProvider`, `useToast` | `showToast({ message, tone, action })`. Use it instead of `Alert.alert` |
 
-```typescript
-borderRadius: {
-  none: 0,     // No radius
-  sm: 2,       // Small radius
-  base: 4,     // Base radius
-  md: 6,       // Medium radius
-  lg: 8,       // Large radius
-  xl: 12,      // Extra large radius
-  '2xl': 16,   // 2x large radius
-  '3xl': 24,   // 3x large radius
-  full: 9999,  // Fully rounded
-}
-```
+Rules for every control:
 
-## Shadows & Elevation
+- Pressed feedback through opacity or a `sunk` background, never a size change.
+- `accessibilityRole`, a name, and state (`disabled`, `busy`, `selected`, `checked`).
+- Disabled controls are dimmed and ignore presses.
+- A failed form keeps what was typed and shows the error under the field.
 
-```typescript
-shadows: {
-  none: { elevation: 0, shadowOpacity: 0 },
-  sm: { elevation: 1, shadowOpacity: 0.18 },
-  base: { elevation: 5, shadowOpacity: 0.2 },
-  md: { elevation: 8, shadowOpacity: 0.22 },
-  lg: { elevation: 12, shadowOpacity: 0.25 },
-  xl: { elevation: 20, shadowOpacity: 0.29 },
-  '2xl': { elevation: 30, shadowOpacity: 0.35 },
-}
-```
+## Shell
 
-## Component Guidelines
+- **Header** (`src/navigation/headerUtils.ts`): `createHeaderOptions(t)`. Cream
+  `bg`, a centred `title3` title, a hairline divider, `IconButton` actions.
+  `createNavigationTheme(t)` gives `NavigationContainer` the same surfaces.
+- **Tab bar** (`src/components/navigation/TabBar.tsx`): five labelled tabs: Home,
+  Discover, Create, Groups, Profile. The active tab has a filled icon on a
+  `primarySoft` pill and a `primary` label. Create is always a `primary` pill.
+- **Status bar**: dark icons in light, light icons in dark.
+- The app follows the system theme (`userInterfaceStyle: 'automatic'`), unless
+  the user picks one in Settings.
 
-### Buttons
+## Checks
 
-#### Primary Button
-- Background: `primary[600]`
-- Text: `text.inverse`
-- Border radius: `lg` (8px)
-- Padding: `buttonPadding` (16px)
-- Shadow: `sm`
-- Minimum height: `minTouchTarget` (44px)
+| Command | What it enforces |
+| --- | --- |
+| `npm run check:design` | No raw colours, literal font sizes, emoji, static `theme`/`colors` imports or `Alert.alert` in the paths listed in `scripts/design-scope/*.txt` |
+| `npx jest src/__tests__/theme` | Contrast in both themes; reduced motion |
+| `npm run check:browser` | Screenshots of the running app in light and dark, in `test-results/browser/` |
 
-#### Secondary Button
-- Background: `interactive.secondary`
-- Text: `text.primary`
-- Border radius: `lg` (8px)
-- Padding: `buttonPadding` (16px)
-- No shadow
+When you migrate a screen, add its path to a file in `scripts/design-scope/`.
 
-#### Outline Button
-- Background: Transparent
-- Border: `border.primary`
-- Text: `primary[600]`
-- Border radius: `lg` (8px)
+## Legacy
 
-### Cards
-
-#### Prayer Card
-- Background: `surface.card`
-- Border radius: `xl` (12px)
-- Padding: `cardPadding` (16px)
-- Margin: `cardMargin` (12px)
-- Shadow: `sm`
-- Border: `border.primary`
-
-#### Action Card
-- Background: `surface.primary`
-- Border radius: `xl` (12px)
-- Border: `border.primary`
-- No shadow
-
-### Input Fields
-
-#### Default Input
-- Background: `background.secondary`
-- Border: `border.primary`
-- Border radius: `lg` (8px)
-- Padding: `inputPadding` (12px)
-- Focus border: `border.focus`
-- Minimum height: `minTouchTarget` (44px)
-
-### Navigation
-
-#### Tab Bar
-- Background: `background.primary`
-- Active color: `primary[600]`
-- Inactive color: `neutral[500]`
-- Height: `tabBarHeight` (60px)
-- Border: `border.primary`
-
-#### Header
-- Background: `primary[600]`
-- Text: `text.inverse`
-- Height: `headerHeight` (56px)
-- Title style: `navigation.title`
-
-## Accessibility Standards
-
-### Color Contrast
-- **Normal text**: 4.5:1 minimum contrast ratio
-- **Large text**: 3:1 minimum contrast ratio
-- **Interactive elements**: 3:1 minimum contrast ratio
-
-### Touch Targets
-- **Minimum size**: 44px × 44px
-- **Recommended size**: 48px × 48px
-- **Spacing**: 8px minimum between touch targets
-
-### Typography
-- **Minimum font size**: 12px
-- **Recommended font size**: 16px
-- **Line height**: 1.5x font size minimum
-- **Support for Dynamic Type** (iOS) and **Font Scaling** (Android)
-
-## Platform-Specific Guidelines
-
-### iOS
-- Follow Human Interface Guidelines
-- Use SF Pro font family
-- Support Dark Mode with system appearance
-- Use native iOS navigation patterns
-
-### Android
-- Follow Material Design principles
-- Use Roboto font family
-- Support Dark Theme with system settings
-- Use Material Design navigation patterns
-
-## Animation Guidelines
-
-### Duration
-- **Micro-interactions**: 150-200ms
-- **Page transitions**: 300-400ms
-- **Loading states**: 500-1000ms
-
-### Easing
-- **Ease-out**: For entering animations
-- **Ease-in**: For exiting animations
-- **Spring**: For interactive feedback
-
-### Principles
-- **Purposeful**: Every animation should have a clear purpose
-- **Subtle**: Avoid distracting or excessive motion
-- **Consistent**: Use the same timing and easing across similar interactions
-- **Accessible**: Respect `prefers-reduced-motion` settings
-
-## Iconography
-
-### Icon Library
-- **Primary**: Ionicons (Expo Vector Icons)
-- **Style**: Outlined icons for inactive states, filled for active states
-- **Size**: 20px, 24px, 28px, 32px, 64px
-- **Color**: Follow semantic color guidelines
-
-### Prayer-Specific Icons
-- **Prayer**: `heart` / `heart-outline`
-- **Answered**: `checkmark-circle` / `checkmark-circle-outline`
-- **Pending**: `time` / `time-outline`
-- **Urgent**: `warning` / `warning-outline`
-- **Private**: `lock-closed` / `lock-closed-outline`
-- **Public**: `globe` / `globe-outline`
-
-## Implementation Guidelines
-
-### Theme Usage
-```typescript
-// ✅ Correct - Use theme context
-import { useTheme } from '@/theme/ThemeContext';
-
-const MyComponent = () => {
-  const { theme } = useTheme();
-  
-  return (
-    <View style={{ backgroundColor: theme.colors.background.primary }}>
-      <Text style={{ color: theme.colors.text.primary }}>
-        Hello World
-      </Text>
-    </View>
-  );
-};
-
-// ❌ Incorrect - Hardcoded colors
-const MyComponent = () => {
-  return (
-    <View style={{ backgroundColor: '#FFFFFF' }}>
-      <Text style={{ color: '#000000' }}>
-        Hello World
-      </Text>
-    </View>
-  );
-};
-```
-
-### StyleSheet Creation
-```typescript
-// ✅ Correct - Theme-based styles
-const createStyles = (theme: any) => StyleSheet.create({
-  container: {
-    backgroundColor: theme.colors.background.primary,
-    padding: theme.spacing[4],
-  },
-  text: {
-    color: theme.colors.text.primary,
-    fontSize: theme.typography.body.medium.fontSize,
-  },
-});
-
-// ❌ Incorrect - Static styles with hardcoded values
-const styles = StyleSheet.create({
-  container: {
-    backgroundColor: '#FFFFFF',
-    padding: 16,
-  },
-  text: {
-    color: '#000000',
-    fontSize: 16,
-  },
-});
-```
-
-## Quality Assurance Checklist
-
-### Pre-Submission Checklist
-- [ ] All colors use theme system (no hardcoded hex values)
-- [ ] Typography follows defined scale
-- [ ] Spacing uses 4px base unit
-- [ ] Touch targets meet 44px minimum
-- [ ] Color contrast meets WCAG AA standards
-- [ ] Dark mode support implemented
-- [ ] Accessibility labels provided
-- [ ] Animations respect reduced motion preferences
-- [ ] Icons follow semantic guidelines
-- [ ] Platform-specific patterns followed
-
-### Testing Requirements
-- [ ] Test on multiple device sizes
-- [ ] Test in both light and dark modes
-- [ ] Test with accessibility features enabled
-- [ ] Test with different font sizes
-- [ ] Test with reduced motion enabled
-- [ ] Test on both iOS and Android
-
-## Version History
-
-- **v1.0.0** - Initial style guide creation
-- **v1.1.0** - Added accessibility guidelines
-- **v1.2.0** - Consolidated theme systems
-- **v1.3.0** - Added platform-specific guidelines
-
----
-
-*This style guide is a living document and should be updated as the design system evolves. All team members should follow these guidelines to ensure consistency and quality across the Amen prayer community app.*
+`theme`, `colors`, `typography`, `borderRadius` and `shadows` from `@/theme`, and
+`useTheme().theme`, still work for screens that have not been migrated. Their
+surface, text and border colours now read from the Amen palette; their numbered
+colour scales (`primary[600]` and so on) are the old values and do not follow the
+theme. Do not use them in new code.

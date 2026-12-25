@@ -114,7 +114,7 @@ export default function PrayerDetailsScreen() {
     navigation.setOptions({
       title: 'Prayer Details',
       headerTitleAlign: 'center', // Ensure title is centered
-      headerRight: () => (
+      headerRight: ({ tintColor }: { tintColor?: string }) => (
         <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 8 }}>
           {actions.map((action, index) => (
             <TouchableOpacity
@@ -131,7 +131,7 @@ export default function PrayerDetailsScreen() {
               <Ionicons
                 name={action.iconName}
                 size={24}
-                color="#FFFFFF"
+                color={tintColor}
               />
             </TouchableOpacity>
           ))}

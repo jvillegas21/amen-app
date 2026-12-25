@@ -1,0 +1,7 @@
+# Design system and shell (unit B). One path per line, relative to the project root.
+src/components/ui
+src/components/navigation
+src/components/common
+src/components/offline
+src/components/ErrorBoundary.tsx
+src/navigation

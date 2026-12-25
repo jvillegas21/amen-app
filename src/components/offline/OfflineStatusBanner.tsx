@@ -3,26 +3,31 @@
  */
 
 import React from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ActivityIndicator,
-} from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { AppText, IconButton } from '@/components/ui';
 import { useOfflineSync } from '@/hooks/useOfflineSync';
-import { theme } from '@/theme';
+import { useThemedStyles, useTokens } from '@/theme/ThemeContext';
+import { ColorRole } from '@/theme/palette';
+import { Tokens } from '@/theme/tokens';
 
 interface OfflineStatusBannerProps {
   onSyncPress?: () => void;
   onClearPress?: () => void;
 }
 
+interface Status {
+  text: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  color: ColorRole;
+}
+
 const OfflineStatusBanner: React.FC<OfflineStatusBannerProps> = ({
   onSyncPress,
   onClearPress,
 }) => {
+  const t = useTokens();
+  const styles = useThemedStyles(makeStyles);
   const {
     isOnline,
     isConnected,
@@ -40,140 +45,75 @@ const OfflineStatusBanner: React.FC<OfflineStatusBannerProps> = ({
     return null;
   }
 
-  const handleSyncPress = () => {
-    if (onSyncPress) {
-      onSyncPress();
-    } else {
-      syncNow();
-    }
+  const offline = !isOnline || !isConnected;
+
+  const getStatus = (): Status => {
+    if (syncError) return { text: 'Sync failed', icon: 'alert-circle', color: 'error' };
+    if (isSyncing) return { text: 'Syncing...', icon: 'sync', color: 'primary' };
+    if (offline) return { text: "You're offline", icon: 'cloud-offline', color: 'warning' };
+    if (needsSync) return { text: 'Sync pending', icon: 'cloud-upload', color: 'warning' };
+    return { text: 'All synced', icon: 'cloud-done', color: 'success' };
   };
 
-  const handleClearPress = () => {
-    if (onClearPress) {
-      onClearPress();
-    } else {
-      clearOfflineData();
-    }
-  };
-
-  const getStatusColor = () => {
-    if (syncError) return theme.colors.error[500];
-    if (isSyncing) return theme.colors.primary[600];
-    if (!isOnline || !isConnected) return theme.colors.warning[500];
-    if (needsSync) return theme.colors.warning[500];
-    return theme.colors.success[500];
-  };
-
-  const getStatusText = () => {
-    if (syncError) return 'Sync failed';
-    if (isSyncing) return 'Syncing...';
-    if (!isOnline || !isConnected) return 'You\'re offline';
-    if (needsSync) return 'Sync pending';
-    return 'All synced';
-  };
-
-  const getStatusIcon = () => {
-    if (syncError) return 'alert-circle';
-    if (isSyncing) return 'sync';
-    if (!isOnline || !isConnected) return 'cloud-offline';
-    if (needsSync) return 'cloud-upload';
-    return 'cloud-done';
-  };
+  const status = getStatus();
 
   return (
-    <View style={[styles.container, { backgroundColor: getStatusColor() }]}>
-      <View style={styles.content}>
-        <View style={styles.leftSection}>
-          <Ionicons
-            name={getStatusIcon() as any}
-            size={20}
-            color={theme.colors.text.inverse}
-          />
-          <Text style={styles.statusText}>{getStatusText()}</Text>
-        </View>
+    <View style={styles.container} accessibilityLiveRegion="polite">
+      <Ionicons name={status.icon} size={t.icon.md} color={t.color[status.color]} />
+      <AppText variant="labelStrong" style={styles.statusText}>
+        {status.text}
+      </AppText>
 
-        <View style={styles.rightSection}>
-          {hasOfflineData && (
-            <Text style={styles.dataCount}>
-              {offlineData.queuedActionsCount} pending
-            </Text>
-          )}
+      {hasOfflineData && (
+        <AppText variant="caption" color="textSecondary" style={styles.dataCount}>
+          {offlineData.queuedActionsCount} pending
+        </AppText>
+      )}
 
-          {isSyncing ? (
-            <ActivityIndicator
-              size="small"
-              color={theme.colors.text.inverse}
-            />
-          ) : (
-            <TouchableOpacity
-              style={styles.actionButton}
-              onPress={handleSyncPress}
-              disabled={!needsSync && (isOnline && isConnected)}
-            >
-              <Ionicons
-                name="refresh"
-                size={16}
-                color={theme.colors.text.inverse}
-              />
-            </TouchableOpacity>
-          )}
+      {isSyncing ? (
+        <ActivityIndicator size="small" color={t.color.primary} style={styles.spinner} />
+      ) : (
+        <IconButton
+          icon="refresh"
+          accessibilityLabel="Sync now"
+          onPress={onSyncPress ?? syncNow}
+          disabled={!needsSync && !offline}
+        />
+      )}
 
-          {hasOfflineData && !isSyncing && (
-            <TouchableOpacity
-              style={styles.actionButton}
-              onPress={handleClearPress}
-            >
-              <Ionicons
-                name="trash-outline"
-                size={16}
-                color={theme.colors.text.inverse}
-              />
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
-
-
+      {hasOfflineData && !isSyncing && (
+        <IconButton
+          icon="trash-outline"
+          accessibilityLabel="Clear offline data"
+          onPress={onClearPress ?? clearOfflineData}
+        />
+      )}
     </View>
   );
 };
 
-const styles = StyleSheet.create({
-  container: {
-    paddingHorizontal: theme.spacing[4],
-    paddingVertical: theme.spacing[2],
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border.primary,
-  },
-  content: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  leftSection: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  rightSection: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  statusText: {
-    ...theme.typography.label.medium,
-    color: theme.colors.text.inverse,
-    marginLeft: theme.spacing[2],
-  },
-  dataCount: {
-    ...theme.typography.caption.medium,
-    color: theme.colors.text.inverse,
-    marginRight: theme.spacing[2],
-  },
-  actionButton: {
-    padding: theme.spacing[1],
-    marginLeft: theme.spacing[1],
-  },
-
-});
+const makeStyles = (t: Tokens) =>
+  StyleSheet.create({
+    container: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      minHeight: t.minTouch,
+      paddingLeft: t.space[4],
+      paddingRight: t.space[1],
+      backgroundColor: t.color.sunk,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: t.color.divider,
+    },
+    statusText: {
+      flex: 1,
+      marginLeft: t.space[2],
+    },
+    dataCount: {
+      marginRight: t.space[1],
+    },
+    spinner: {
+      width: t.minTouch,
+    },
+  });
 
 export default OfflineStatusBanner;

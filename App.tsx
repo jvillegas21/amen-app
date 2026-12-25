@@ -1,17 +1,25 @@
 import React, { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
+import { useFonts } from 'expo-font';
+// One import per weight, so only these three font files are bundled
+import { Lora_400Regular } from '@expo-google-fonts/lora/400Regular';
+import { Lora_400Regular_Italic } from '@expo-google-fonts/lora/400Regular_Italic';
+import { Lora_600SemiBold } from '@expo-google-fonts/lora/600SemiBold';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 
 import ErrorBoundary from '@/components/ErrorBoundary';
 import SetupRequired from '@/components/ui/SetupRequired';
+import { ToastProvider } from '@/components/ui/Toast';
 import { isSupabaseConfigured } from '@/config/supabase';
+import { ReducedMotionProvider } from '@/hooks/useReducedMotion';
 import RootNavigator from '@/navigation/RootNavigator';
 import { useAuthStore } from '@/store/auth/authStore';
 import { notificationManager } from '@/services/notifications/notificationManager';
-import { ThemeProvider } from '@/theme/ThemeContext';
+import { ThemeProvider, useTokens } from '@/theme/ThemeContext';
 
 // Keep the splash screen visible until the first render
 SplashScreen.preventAutoHideAsync();
@@ -27,17 +35,31 @@ const queryClient = new QueryClient({
   },
 });
 
+/** Dark icons on the cream header, light icons in the dark theme. */
+const ThemedStatusBar: React.FC = () => {
+  const { isDark } = useTokens();
+  return <StatusBar style={isDark ? 'light' : 'dark'} />;
+};
+
 /**
  * Root App Component
  * Implements Dependency Injection Pattern: Provides global services to the app
  */
 export default function App() {
   const profileId = useAuthStore((state) => state.profile?.id);
+  const [fontsLoaded, fontError] = useFonts({
+    Lora_400Regular,
+    Lora_400Regular_Italic,
+    Lora_600SemiBold,
+  });
+  // If the fonts cannot load, the app still opens, in the system font
+  const fontsReady = fontsLoaded || !!fontError;
 
-  // RootNavigator renders its own loading state, so the splash can go right away
+  // RootNavigator renders its own loading state, so the splash can go once
+  // text can be drawn
   useEffect(() => {
-    SplashScreen.hideAsync();
-  }, []);
+    if (fontsReady) SplashScreen.hideAsync();
+  }, [fontsReady]);
 
   useEffect(() => {
     if (profileId) {
@@ -52,15 +74,23 @@ export default function App() {
     };
   }, []);
 
+  if (!fontsReady) return null;
+
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <GestureHandlerRootView style={styles.container}>
-          <ErrorBoundary>
-            {isSupabaseConfigured ? <RootNavigator /> : <SetupRequired />}
-          </ErrorBoundary>
-          <StatusBar style="light" />
-        </GestureHandlerRootView>
+        <ReducedMotionProvider>
+          <SafeAreaProvider>
+            <GestureHandlerRootView style={styles.container}>
+              <ToastProvider>
+                <ErrorBoundary>
+                  {isSupabaseConfigured ? <RootNavigator /> : <SetupRequired />}
+                </ErrorBoundary>
+              </ToastProvider>
+              <ThemedStatusBar />
+            </GestureHandlerRootView>
+          </SafeAreaProvider>
+        </ReducedMotionProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );

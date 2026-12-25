@@ -1,7 +1,63 @@
 /**
- * Color System - Centralized color palette for consistent theming
- * Follows semantic naming and accessibility guidelines
+ * Legacy color system, kept for screens that still use `theme.colors` or
+ * `useTheme().theme.colors`. New code uses `useTokens()` (see tokens.ts).
+ *
+ * The semantic groups below (background, surface, text, border, interactive)
+ * read from the Amen palette, so older screens share its surfaces and text.
+ * The numbered scales are the old values and are not theme-aware.
  */
+import { palette } from './palette';
+
+const semantic = (scheme: 'light' | 'dark') => {
+  const role = palette[scheme];
+
+  return {
+    background: {
+      primary: role.bg,
+      secondary: role.sunk,
+      tertiary: role.sunk,
+      elevated: role.card,
+      inverse: scheme === 'light' ? palette.dark.bg : palette.light.bg,
+    },
+    surface: {
+      primary: role.card,
+      secondary: role.sunk,
+      tertiary: role.sunk,
+      overlay: role.scrim,
+      card: role.card,
+    },
+    text: {
+      primary: role.text,
+      secondary: role.textSecondary,
+      tertiary: role.textTertiary,
+      inverse: role.onPrimary,
+      disabled: role.border,
+      link: role.primary,
+      error: role.error,
+      success: role.success,
+      warning: role.warning,
+    },
+    border: {
+      primary: role.divider,
+      secondary: role.border,
+      tertiary: role.divider,
+      focus: role.primary,
+      error: role.error,
+      success: role.success,
+    },
+    interactive: {
+      primary: role.primary,
+      primaryHover: role.primary,
+      primaryPressed: role.primary,
+      secondary: role.sunk,
+      secondaryHover: role.divider,
+      secondaryPressed: role.divider,
+    },
+  };
+};
+
+const light = semantic('light');
+const dark = semantic('dark');
 
 export const colors = {
   // Primary Brand Colors
@@ -101,143 +157,12 @@ export const colors = {
     1000: '#000000',
   },
 
-  // Light theme semantic mappings
-  light: {
-    background: {
-      primary: '#FFFFFF',
-      secondary: '#F9FAFB',
-      tertiary: '#F3F4F6',
-      elevated: '#FFFFFF',
-      inverse: '#111827',
-    },
-    surface: {
-      primary: '#FFFFFF',
-      secondary: '#F9FAFB',
-      tertiary: '#F3F4F6',
-      overlay: 'rgba(0, 0, 0, 0.5)',
-      card: '#FFFFFF',
-    },
-    text: {
-      primary: '#111827',
-      secondary: '#4B5563', // Improved contrast: 4.5:1 vs 3.9:1
-      tertiary: '#6B7280', // Improved contrast: 4.6:1 vs 3.9:1
-      inverse: '#FFFFFF',
-      disabled: '#D1D5DB',
-      link: '#5B21B6',
-      error: '#B91C1C',
-      success: '#047857',
-      warning: '#B45309',
-    },
-    border: {
-      primary: '#E5E7EB',
-      secondary: '#D1D5DB',
-      tertiary: '#F3F4F6',
-      focus: '#5B21B6',
-      error: '#F87171',
-      success: '#6EE7B7',
-    },
-    interactive: {
-      primary: '#5B21B6',
-      primaryHover: '#4C1D95',
-      primaryPressed: '#3730A3',
-      secondary: '#F3F4F6',
-      secondaryHover: '#E5E7EB',
-      secondaryPressed: '#D1D5DB',
-    },
-  },
-
-  // Dark theme semantic mappings
-  dark: {
-    background: {
-      primary: '#111827',
-      secondary: '#1F2937',
-      tertiary: '#374151',
-      elevated: '#1F2937',
-      inverse: '#F9FAFB',
-    },
-    surface: {
-      primary: '#1F2937',
-      secondary: '#374151',
-      tertiary: '#4B5563',
-      overlay: 'rgba(0, 0, 0, 0.8)',
-      card: '#1F2937',
-    },
-    text: {
-      primary: '#F9FAFB',
-      secondary: '#D1D5DB',
-      tertiary: '#9CA3AF',
-      inverse: '#111827',
-      disabled: '#6B7280',
-      link: '#A855F7',
-      error: '#F87171',
-      success: '#34D399',
-      warning: '#FBBF24',
-    },
-    border: {
-      primary: '#374151',
-      secondary: '#4B5563',
-      tertiary: '#6B7280',
-      focus: '#A855F7',
-      error: '#B91C1C',
-      success: '#047857',
-    },
-    interactive: {
-      primary: '#8B5CF6',
-      primaryHover: '#A855F7',
-      primaryPressed: '#C084FC',
-      secondary: '#374151',
-      secondaryHover: '#4B5563',
-      secondaryPressed: '#6B7280',
-    },
-  },
+  // Semantic mappings per theme
+  light,
+  dark,
 
   // Default semantic mappings (light theme for backwards compatibility)
-  background: {
-    primary: '#FFFFFF',
-    secondary: '#F9FAFB',
-    tertiary: '#F3F4F6',
-    elevated: '#FFFFFF',
-    inverse: '#111827',
-  },
-
-  surface: {
-    primary: '#FFFFFF',
-    secondary: '#F9FAFB',
-    tertiary: '#F3F4F6',
-    overlay: 'rgba(0, 0, 0, 0.5)',
-    card: '#FFFFFF',
-  },
-
-  text: {
-    primary: '#111827',
-    secondary: '#4B5563', // Improved contrast: 4.5:1 vs 3.9:1
-    tertiary: '#6B7280', // Improved contrast: 4.6:1 vs 3.9:1
-    inverse: '#FFFFFF',
-    disabled: '#D1D5DB',
-    link: '#5B21B6',
-    error: '#B91C1C',
-    success: '#047857',
-    warning: '#B45309',
-  },
-
-  border: {
-    primary: '#E5E7EB',
-    secondary: '#D1D5DB',
-    tertiary: '#F3F4F6',
-    focus: '#5B21B6',
-    error: '#F87171',
-    success: '#6EE7B7',
-  },
-
-  // Interactive states
-  interactive: {
-    primary: '#5B21B6',
-    primaryHover: '#4C1D95',
-    primaryPressed: '#3730A3',
-    secondary: '#F3F4F6',
-    secondaryHover: '#E5E7EB',
-    secondaryPressed: '#D1D5DB',
-  },
+  ...light,
 
   // Prayer-specific colors (WCAG AA compliant)
   prayer: {

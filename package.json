@@ -25,6 +25,7 @@
     "type-check": "tsc --noEmit",
     "check:bundle": "node scripts/check-bundle.js",
     "check:browser": "node scripts/check-browser.js",
+    "check:design": "node scripts/check-design.js",
     "clear-cache": "expo start --clear"
   },
   "dependencies": {

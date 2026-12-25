@@ -1,15 +1,10 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Image,
-  Alert,
-  ActivityIndicator,
-} from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { ActionSheet, AppText, IconButton, useToast } from '@/components/ui';
 import { imageUploadService, ImageUploadResult } from '@/services/api/imageUploadService';
+import { useThemedStyles, useTokens } from '@/theme/ThemeContext';
+import { Tokens } from '@/theme/tokens';
 
 interface ImagePickerProps {
   onImageSelected: (result: ImageUploadResult) => void;
@@ -17,8 +12,10 @@ interface ImagePickerProps {
   currentImageUrl?: string;
   type: 'profile' | 'group' | 'prayer' | 'comment';
   disabled?: boolean;
-  style?: any;
+  style?: StyleProp<ViewStyle>;
 }
+
+const SIZE = 120;
 
 export default function ImagePicker({
   onImageSelected,
@@ -28,14 +25,18 @@ export default function ImagePicker({
   disabled = false,
   style,
 }: ImagePickerProps) {
+  const t = useTokens();
+  const styles = useThemedStyles(makeStyles);
+  const { showToast } = useToast();
   const [uploading, setUploading] = useState(false);
+  const [sheet, setSheet] = useState<'source' | 'remove' | null>(null);
 
   const handleImagePicker = async (source: 'camera' | 'library') => {
     if (disabled || uploading) return;
 
     try {
       setUploading(true);
-      
+
       let result;
       if (source === 'camera') {
         result = await imageUploadService.pickImageFromCamera(
@@ -49,7 +50,7 @@ export default function ImagePicker({
 
       if (!result.canceled && result.assets && result.assets[0]) {
         const asset = result.assets[0];
-        
+
         // Upload the image
         let uploadResult: ImageUploadResult;
         switch (type) {
@@ -73,124 +74,125 @@ export default function ImagePicker({
       }
     } catch (error) {
       console.error('Error picking image:', error);
-      Alert.alert('Error', 'Failed to pick image. Please try again.');
+      showToast({ tone: 'error', message: 'We could not add that image. Please try again.' });
     } finally {
       setUploading(false);
     }
   };
 
-  const handleRemoveImage = () => {
-    if (disabled || uploading) return;
-    
-    Alert.alert(
-      'Remove Image',
-      'Are you sure you want to remove this image?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: () => {
-            onImageRemoved?.();
-          },
-        },
-      ]
-    );
-  };
-
-  const showImageSourcePicker = () => {
-    if (disabled || uploading) return;
-
-    Alert.alert(
-      'Select Image Source',
-      'Choose how you want to add an image',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Camera', onPress: () => handleImagePicker('camera') },
-        { text: 'Photo Library', onPress: () => handleImagePicker('library') },
-      ]
-    );
-  };
-
   return (
     <View style={[styles.container, style]}>
       {currentImageUrl ? (
-        <View style={styles.imageContainer}>
-          <Image source={{ uri: currentImageUrl }} style={styles.image} />
+        <View>
+          <Image
+            source={{ uri: currentImageUrl }}
+            style={styles.image}
+            accessibilityRole="image"
+            accessibilityLabel="Selected image"
+          />
           {!disabled && (
-            <TouchableOpacity
-              style={styles.removeButton}
-              onPress={handleRemoveImage}
+            <IconButton
+              icon="close"
+              accessibilityLabel="Remove image"
+              onPress={() => setSheet('remove')}
               disabled={uploading}
-            >
-              <Ionicons name="close-circle" size={24} color="theme.colors.error[700]" />
-            </TouchableOpacity>
+              style={styles.removeButton}
+            />
           )}
         </View>
       ) : (
-        <TouchableOpacity
-          style={[styles.placeholder, disabled && styles.placeholderDisabled]}
-          onPress={showImageSourcePicker}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add image"
+          accessibilityState={{ disabled: disabled || uploading, busy: uploading }}
+          onPress={() => setSheet('source')}
           disabled={disabled || uploading}
+          style={({ pressed }) => [
+            styles.placeholder,
+            pressed && styles.pressed,
+            disabled && styles.disabled,
+          ]}
         >
           {uploading ? (
-            <ActivityIndicator size="large" color="#5B21B6" />
+            <ActivityIndicator size="large" color={t.color.primary} />
           ) : (
             <>
-              <Ionicons name="camera" size={32} color={disabled ? '#9CA3AF' : '#5B21B6'} />
-              <Text style={[styles.placeholderText, disabled && styles.placeholderTextDisabled]}>
-                Add Image
-              </Text>
+              <Ionicons name="camera-outline" size={t.icon.xl} color={t.color.primary} />
+              <AppText variant="labelStrong" color="primary" style={styles.placeholderText}>
+                Add image
+              </AppText>
             </>
           )}
-        </TouchableOpacity>
+        </Pressable>
       )}
+
+      <ActionSheet
+        visible={sheet === 'source'}
+        onClose={() => setSheet(null)}
+        title="Add an image"
+        actions={[
+          { label: 'Take a photo', icon: 'camera-outline', onPress: () => handleImagePicker('camera') },
+          {
+            label: 'Choose from library',
+            icon: 'images-outline',
+            onPress: () => handleImagePicker('library'),
+          },
+        ]}
+      />
+      <ActionSheet
+        visible={sheet === 'remove'}
+        onClose={() => setSheet(null)}
+        title="Remove this image?"
+        actions={[
+          {
+            label: 'Remove',
+            icon: 'trash-outline',
+            destructive: true,
+            onPress: () => onImageRemoved?.(),
+          },
+        ]}
+      />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    alignItems: 'center',
-  },
-  imageContainer: {
-    position: 'relative',
-  },
-  image: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: '#F3F4F6',
-  },
-  removeButton: {
-    position: 'absolute',
-    top: -8,
-    right: -8,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-  },
-  placeholder: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: '#F3F4F6',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: '#E5E5E7',
-    borderStyle: 'dashed',
-  },
-  placeholderDisabled: {
-    backgroundColor: '#F9FAFB',
-    borderColor: '#E5E5E7',
-  },
-  placeholderText: {
-    marginTop: 8,
-    fontSize: 14,
-    color: '#5B21B6',
-    fontWeight: '500',
-  },
-  placeholderTextDisabled: {
-    color: '#9CA3AF',
-  },
-});
+const makeStyles = (t: Tokens) =>
+  StyleSheet.create({
+    container: {
+      alignItems: 'center',
+    },
+    image: {
+      width: SIZE,
+      height: SIZE,
+      borderRadius: t.radius.full,
+      backgroundColor: t.color.sunk,
+    },
+    removeButton: {
+      position: 'absolute',
+      top: -t.space[2],
+      right: -t.space[2],
+      backgroundColor: t.color.card,
+      borderWidth: 1,
+      borderColor: t.color.border,
+    },
+    placeholder: {
+      width: SIZE,
+      height: SIZE,
+      borderRadius: t.radius.full,
+      backgroundColor: t.color.card,
+      justifyContent: 'center',
+      alignItems: 'center',
+      borderWidth: 2,
+      borderColor: t.color.border,
+      borderStyle: 'dashed',
+    },
+    pressed: {
+      backgroundColor: t.color.sunk,
+    },
+    disabled: {
+      opacity: 0.45,
+    },
+    placeholderText: {
+      marginTop: t.space[1],
+    },
+  });

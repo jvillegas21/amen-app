@@ -1,10 +1,9 @@
 import React from 'react';
 import { createStackNavigator } from '@react-navigation/stack';
-import { TouchableOpacity, Platform } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GroupsStackParamList } from '@/types/navigation.types';
-import { createStackScreenOptions } from './headerUtils';
+import { IconButton } from '@/components/ui';
+import { useTokens } from '@/theme/ThemeContext';
+import { createHeaderOptions } from './headerUtils';
 
 // Groups Screen imports
 import GroupsListScreen from '@/screens/groups/GroupsListScreen';
@@ -20,12 +19,12 @@ const Stack = createStackNavigator<GroupsStackParamList>();
  * Groups Navigator - Manages group-related navigation
  */
 const GroupsNavigator: React.FC = () => {
-  const insets = useSafeAreaInsets();
+  const t = useTokens();
 
   return (
     <Stack.Navigator
       initialRouteName="GroupsList"
-      screenOptions={createStackScreenOptions(insets)}
+      screenOptions={createHeaderOptions(t)}
     >
       <Stack.Screen
         name="GroupsList"
@@ -33,34 +32,12 @@ const GroupsNavigator: React.FC = () => {
         options={({ navigation }) => ({
           title: 'Groups',
           headerRight: () => (
-            <TouchableOpacity
-              onPress={() => navigation.navigate('CreateGroup')}
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: 20,
-                backgroundColor: '#5B21B6',
-                justifyContent: 'center',
-                alignItems: 'center',
-                marginRight: 16,
-                ...Platform.select({
-                  ios: {
-                    shadowColor: '#000',
-                    shadowOffset: { width: 0, height: 2 },
-                    shadowOpacity: 0.25,
-                    shadowRadius: 3.84,
-                  },
-                  android: {
-                    elevation: 4,
-                  },
-                }),
-              }}
-              accessibilityLabel="Create Group"
-              accessibilityRole="button"
+            <IconButton
+              icon="add"
+              accessibilityLabel="Create group"
               accessibilityHint="Create a new group"
-            >
-              <Ionicons name="add" size={24} color="#FFFFFF" />
-            </TouchableOpacity>
+              onPress={() => navigation.navigate('CreateGroup')}
+            />
           ),
         })}
       />

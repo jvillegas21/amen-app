@@ -61,13 +61,13 @@ const GroupDetailsScreen: React.FC<MainStackScreenProps<'GroupDetails'>> = ({ na
 
   useLayoutEffect(() => {
     navigation.setOptions({
-      headerRight: () => (
+      headerRight: ({ tintColor }: { tintColor?: string }) => (
         <TouchableOpacity
           onPress={() => setShowMenu(true)}
           style={{ marginRight: 16 }}
           accessibilityLabel="Group options"
         >
-          <Ionicons name="ellipsis-horizontal" size={24} color="#FFFFFF" />
+          <Ionicons name="ellipsis-horizontal" size={24} color={tintColor} />
         </TouchableOpacity>
       ),
     });
