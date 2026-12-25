@@ -1,146 +1,176 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, ScrollView, StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppText, Button } from '@/components/ui';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useThemedStyles, useTokens } from '@/theme/ThemeContext';
+import { transition } from '@/theme/motion';
+import { Tokens } from '@/theme/tokens';
 import { AuthStackScreenProps } from '@/types/navigation.types';
+import { JOURNEY } from './components/journey';
 
-/**
- * Welcome Screen - Entry point for unauthenticated users
- * Follows Single Responsibility: Only handles welcome/landing page UI
- */
+/** The first screen: the name, the idea in three steps, and the two ways in. */
 const WelcomeScreen: React.FC<AuthStackScreenProps<'Welcome'>> = ({ navigation }) => {
-  const handleSignIn = () => {
-    navigation.navigate('SignIn');
-  };
+  const t = useTokens();
+  const styles = useThemedStyles(makeStyles);
+  const insets = useSafeAreaInsets();
+  const reduceMotion = useReducedMotion();
+  // One value per step, so the three arrive in order
+  const steps = useRef(JOURNEY.map(() => new Animated.Value(0))).current;
 
-  const handleSignUp = () => {
-    navigation.navigate('SignUp');
-  };
+  useEffect(() => {
+    const entrance = Animated.stagger(
+      reduceMotion ? 0 : t.motion.fast,
+      steps.map((value) => transition(value, 1, t.motion.slow, reduceMotion))
+    );
+    entrance.start();
+    return () => entrance.stop();
+  }, [steps, reduceMotion, t]);
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        {/* Logo/App Name */}
-        <View style={styles.logoContainer}>
-          <Text style={styles.appName}>Amenity</Text>
-          <Text style={styles.tagline}>Connect Through Prayer</Text>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={[
+        styles.scroll,
+        {
+          paddingTop: insets.top + styles.scroll.paddingTop,
+          paddingBottom: insets.bottom + styles.scroll.paddingBottom,
+        },
+      ]}
+    >
+      <View style={styles.column}>
+        <View style={styles.brand}>
+          <AppText variant="display" align="center" accessibilityRole="header">
+            Amen
+          </AppText>
+          <AppText color="textSecondary" align="center" style={styles.tagline}>
+            Pray for one another, and see prayers answered.
+          </AppText>
         </View>
 
-        {/* Welcome Message */}
-        <View style={styles.welcomeContainer}>
-          <Text style={styles.welcomeTitle}>Welcome to Amenity</Text>
-          <Text style={styles.welcomeText}>
-            Join a community of believers sharing prayers,{' '}
-            finding support, and growing in faith together.
-          </Text>
+        <View style={styles.journey}>
+          {JOURNEY.map((step, index) => (
+            <Animated.View
+              key={step.label}
+              style={[
+                styles.step,
+                {
+                  opacity: steps[index],
+                  transform: [
+                    {
+                      translateY: steps[index].interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [t.space[3], 0],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              <View style={styles.stepIconRow}>
+                <View style={[styles.connector, index === 0 && styles.connectorHidden]} />
+                <View style={[styles.stepIcon, { backgroundColor: t.color[step.soft] }]}>
+                  <Ionicons name={step.icon} size={t.icon.lg} color={t.color[step.color]} />
+                </View>
+                <View
+                  style={[styles.connector, index === JOURNEY.length - 1 && styles.connectorHidden]}
+                />
+              </View>
+              <AppText variant="labelStrong" align="center">
+                {step.label}
+              </AppText>
+            </Animated.View>
+          ))}
         </View>
 
-        {/* Action Buttons */}
-        <View style={styles.buttonContainer}>
-          <TouchableOpacity
-            style={[styles.button, styles.primaryButton]}
-            onPress={handleSignUp}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.primaryButtonText}>Get Started</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.button, styles.secondaryButton]}
-            onPress={handleSignIn}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.secondaryButtonText}>Sign In</Text>
-          </TouchableOpacity>
+        <View style={styles.verse}>
+          <AppText variant="scripture" color="goldText" align="center">
+            “Carry each other’s burdens.”
+          </AppText>
+          <AppText variant="caption" color="textSecondary" align="center">
+            Galatians 6:2
+          </AppText>
         </View>
 
-        {/* Footer */}
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>
-            By continuing, you agree to our Terms of Service
-          </Text>
+        <View style={styles.actions}>
+          <Button label="Get started" onPress={() => navigation.navigate('SignUp')} />
+          <Button
+            label="I already have an account"
+            variant="secondary"
+            onPress={() => navigation.navigate('SignIn')}
+            style={styles.secondAction}
+          />
         </View>
       </View>
-    </SafeAreaView>
+    </ScrollView>
   );
 };
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  content: {
-    flex: 1,
-    paddingHorizontal: 24,
-    justifyContent: 'space-between',
-    paddingVertical: 40,
-  },
-  logoContainer: {
-    alignItems: 'center',
-    marginTop: 60,
-  },
-  appName: {
-    fontSize: 48,
-    fontWeight: 'bold',
-    color: '#5B21B6',
-    marginBottom: 8,
-  },
-  tagline: {
-    fontSize: 16,
-    color: '#6B7280',
-    fontWeight: '500',
-  },
-  welcomeContainer: {
-    alignItems: 'center',
-    paddingHorizontal: 20,
-  },
-  welcomeTitle: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#111827',
-    marginBottom: 16,
-    textAlign: 'center',
-  },
-  welcomeText: {
-    fontSize: 16,
-    color: '#4B5563',
-    textAlign: 'center',
-    lineHeight: 24,
-  },
-  buttonContainer: {
-    gap: 12,
-  },
-  button: {
-    height: 56,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  primaryButton: {
-    backgroundColor: '#5B21B6',
-  },
-  primaryButtonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  secondaryButton: {
-    backgroundColor: '#F3F4F6',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-  },
-  secondaryButtonText: {
-    color: '#5B21B6',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  footer: {
-    alignItems: 'center',
-  },
-  footerText: {
-    fontSize: 12,
-    color: '#9CA3AF',
-    textAlign: 'center',
-  },
-});
+const makeStyles = (t: Tokens) =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: t.color.bg,
+    },
+    scroll: {
+      flexGrow: 1,
+      paddingHorizontal: t.space[6],
+      paddingTop: t.space[6],
+      paddingBottom: t.space[6],
+    },
+    column: {
+      flexGrow: 1,
+      width: '100%',
+      maxWidth: 480,
+      alignSelf: 'center',
+      justifyContent: 'space-between',
+    },
+    brand: {
+      marginTop: t.space[16],
+    },
+    tagline: {
+      marginTop: t.space[2],
+    },
+    journey: {
+      flexDirection: 'row',
+      marginTop: t.space[12],
+    },
+    step: {
+      flex: 1,
+      alignItems: 'center',
+    },
+    stepIconRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'stretch',
+      marginBottom: t.space[3],
+    },
+    stepIcon: {
+      width: t.space[14],
+      height: t.space[14],
+      borderRadius: t.radius.full,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    // The line that joins one step to the next
+    connector: {
+      flex: 1,
+      height: t.space[0.5],
+      backgroundColor: t.color.divider,
+    },
+    connectorHidden: {
+      opacity: 0,
+    },
+    verse: {
+      marginTop: t.space[12],
+    },
+    actions: {
+      marginTop: t.space[12],
+    },
+    secondAction: {
+      marginTop: t.space[3],
+    },
+  });
 
 export default WelcomeScreen;

@@ -22,7 +22,7 @@ export const BOOT_TIMEOUT_MS = 7000;
  * Root Navigator - Manages authentication flow
  * Implements Single Responsibility Principle: Only handles Auth/Main split
  */
-const InnerNavigator: React.FC<{ isAuthenticated: boolean }> = ({ isAuthenticated }) => {
+const InnerNavigator: React.FC<{ showMain: boolean }> = ({ showMain }) => {
   return (
     <Stack.Navigator
       screenOptions={{
@@ -30,7 +30,7 @@ const InnerNavigator: React.FC<{ isAuthenticated: boolean }> = ({ isAuthenticate
         presentation: 'card',
       }}
     >
-      {!isAuthenticated ? (
+      {!showMain ? (
         <Stack.Screen name="Auth" component={AuthNavigator} />
       ) : (
         <Stack.Screen name="Main" component={MainNavigator} />
@@ -41,6 +41,11 @@ const InnerNavigator: React.FC<{ isAuthenticated: boolean }> = ({ isAuthenticate
 
 const RootNavigator: React.FC = () => {
   const { isAuthenticated, checkAuthStatus } = useAuthStore();
+  // Onboarding (inside AuthNavigator) is only for a profile that loaded and
+  // says it is unfinished. A profile that is missing proves nothing.
+  const needsOnboarding = useAuthStore(
+    (state) => state.profile !== null && !state.profile.onboarding_completed
+  );
   const t = useTokens();
   const navigationTheme = useMemo(() => createNavigationTheme(t), [t]);
   // Only the launch check gates rendering. Later auth loading must not unmount
@@ -61,10 +66,15 @@ const RootNavigator: React.FC = () => {
       if (!isCurrent) return;
       clearTimeout(timer);
 
-      const { isAuthenticated: signedIn, profileLoadFailed } = useAuthStore.getState();
-      // A session whose profile failed to load means the backend could not be
-      // reached. After a timeout, only a sign-in may replace the retry screen.
-      const failed = signedIn ? profileLoadFailed : timedOut;
+      const {
+        isAuthenticated: signedIn,
+        profileLoadFailed,
+        sessionCheckFailed,
+      } = useAuthStore.getState();
+      // A session whose profile failed to load, or that could not be read,
+      // means the backend could not be reached. After a timeout, only a
+      // sign-in may replace the retry screen.
+      const failed = signedIn ? profileLoadFailed : timedOut || sessionCheckFailed;
       setBoot(failed ? 'unreachable' : 'ready');
     };
 
@@ -99,7 +109,7 @@ const RootNavigator: React.FC = () => {
   return (
     <SafeAreaProvider>
       <NavigationContainer ref={navigationRef} theme={navigationTheme}>
-        <InnerNavigator isAuthenticated={isAuthenticated} />
+        <InnerNavigator showMain={isAuthenticated && !needsOnboarding} />
       </NavigationContainer>
     </SafeAreaProvider>
   );

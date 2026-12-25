@@ -20,13 +20,19 @@ interface AuthState {
   isOnboardingComplete: boolean;
   /** The last launch check found a session but could not load its profile. */
   profileLoadFailed: boolean;
+  /** The last launch check could not read the stored session at all. */
+  sessionCheckFailed: boolean;
   error: string | null;
 
   // Actions
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string, displayName: string) => Promise<void>;
-  signInWithGoogle: () => Promise<void>;
-  signInWithApple: () => Promise<void>;
+  /** Resolves `needsVerification` when the account must confirm its email first. */
+  signUp: (
+    email: string,
+    password: string,
+    displayName: string
+  ) => Promise<{ needsVerification: boolean }>;
+  /** Always ends the session on this device, even when the server cannot be reached. */
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   verifyEmail: (email: string, token: string) => Promise<void>;
@@ -38,7 +44,7 @@ interface AuthState {
 }
 
 // Only the newest checkAuthStatus call may write to the store. An earlier call
-// that settles late (after a retry) is ignored.
+// that settles late (after a retry, a sign-in or a sign-out) is ignored.
 let latestAuthCheck = 0;
 
 /**
@@ -56,10 +62,12 @@ export const useAuthStore = create<AuthState>()(
       isLoading: false,
       isOnboardingComplete: false,
       profileLoadFailed: false,
+      sessionCheckFailed: false,
       error: null,
 
       // Sign In
       signIn: async (email: string, password: string) => {
+        latestAuthCheck++;
         set({ isLoading: true, error: null });
         try {
           const { user, session, profile } = await authService.signIn(email, password);
@@ -82,15 +90,27 @@ export const useAuthStore = create<AuthState>()(
 
       // Sign Up
       signUp: async (email: string, password: string, displayName: string) => {
+        latestAuthCheck++;
         set({ isLoading: true, error: null });
         try {
-          const { user, session } = await authService.signUp(email, password, displayName);
+          const created = await authService.signUp(email, password, displayName);
+          if (!created) {
+            // The project confirms emails: the session comes from verifyEmail
+            set({ user: null, session: null, isAuthenticated: false, isLoading: false });
+            return { needsVerification: true };
+          }
+
+          const { user, session } = created;
+          const profile = await profileService.getOrCreateProfile(user.id, user.email);
           set({
             user,
             session,
-            isAuthenticated: false, // Email verification required
+            profile,
+            isAuthenticated: true,
+            isOnboardingComplete: profile.onboarding_completed || false,
             isLoading: false,
           });
+          return { needsVerification: false };
         } catch (error) {
           set({
             error: error instanceof Error ? error.message : 'Sign up failed',
@@ -100,55 +120,16 @@ export const useAuthStore = create<AuthState>()(
         }
       },
 
-      // Sign In with Google
-      signInWithGoogle: async () => {
-        set({ isLoading: true, error: null });
-        try {
-          const { user, session, profile } = await authService.signInWithGoogle();
-          set({
-            user,
-            session,
-            profile,
-            isAuthenticated: true,
-            isOnboardingComplete: profile?.onboarding_completed || false,
-            isLoading: false,
-          });
-        } catch (error) {
-          set({
-            error: error instanceof Error ? error.message : 'Google sign in failed',
-            isLoading: false,
-          });
-          throw error;
-        }
-      },
-
-      // Sign In with Apple
-      signInWithApple: async () => {
-        set({ isLoading: true, error: null });
-        try {
-          const { user, session, profile } = await authService.signInWithApple();
-          set({
-            user,
-            session,
-            profile,
-            isAuthenticated: true,
-            isOnboardingComplete: profile?.onboarding_completed || false,
-            isLoading: false,
-          });
-        } catch (error) {
-          set({
-            error: error instanceof Error ? error.message : 'Apple sign in failed',
-            isLoading: false,
-          });
-          throw error;
-        }
-      },
-
       // Sign Out
       signOut: async () => {
+        latestAuthCheck++;
         set({ isLoading: true, error: null });
         try {
           await authService.signOut();
+        } catch (error) {
+          // Nothing the user can act on: this device is signed out either way
+          console.error('Sign-out did not finish cleanly:', error);
+        } finally {
           set({
             user: null,
             profile: null,
@@ -157,12 +138,6 @@ export const useAuthStore = create<AuthState>()(
             isOnboardingComplete: false,
             isLoading: false,
           });
-        } catch (error) {
-          set({
-            error: error instanceof Error ? error.message : 'Sign out failed',
-            isLoading: false,
-          });
-          throw error;
         }
       },
 
@@ -183,6 +158,7 @@ export const useAuthStore = create<AuthState>()(
 
       // Verify Email
       verifyEmail: async (email: string, token: string) => {
+        latestAuthCheck++;
         set({ isLoading: true, error: null });
         try {
           const { user, session } = await authService.verifyEmail(email, token);
@@ -236,6 +212,7 @@ export const useAuthStore = create<AuthState>()(
               session,
               profile,
               profileLoadFailed,
+              sessionCheckFailed: false,
               isAuthenticated: true,
               isOnboardingComplete: profile?.onboarding_completed || false,
               isLoading: false,
@@ -246,6 +223,7 @@ export const useAuthStore = create<AuthState>()(
               session: null,
               profile: null,
               profileLoadFailed: false,
+              sessionCheckFailed: false,
               isAuthenticated: false,
               isOnboardingComplete: false,
               isLoading: false,
@@ -258,6 +236,7 @@ export const useAuthStore = create<AuthState>()(
             session: null,
             profile: null,
             profileLoadFailed: false,
+            sessionCheckFailed: true,
             isAuthenticated: false,
             isLoading: false,
           });
@@ -266,15 +245,13 @@ export const useAuthStore = create<AuthState>()(
 
       // Complete Onboarding
       completeOnboarding: async () => {
-        const profile = get().profile;
-        if (!profile) return;
+        if (!get().profile) return;
 
         set({ isLoading: true, error: null });
         try {
-          const updatedProfile = await authService.updateProfile({
-            ...profile,
-            onboarding_completed: true,
-          });
+          // Only this column: sending the whole profile back would also write
+          // push_token, which makes the database clear the stored token
+          const updatedProfile = await authService.updateProfile({ onboarding_completed: true });
           set({
             profile: updatedProfile,
             isOnboardingComplete: true,

@@ -14,8 +14,10 @@ export interface IAuthService {
 
   signUp(email: string, password: string, displayName: string): Promise<{
     user: User;
-    session: Session | null;
-  }>;
+    session: Session;
+  } | null>;
+
+  resendVerification(email: string): Promise<void>;
 
   signOut(): Promise<void>;
 

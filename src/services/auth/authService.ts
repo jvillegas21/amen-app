@@ -3,9 +3,8 @@ import { supabase } from '@/config/supabase';
 import { Profile } from '@/types/database.types';
 import { IAuthService } from './authService.interface';
 import { profileService } from '@/services/api/profileService';
-import * as AuthSession from 'expo-auth-session';
-import * as WebBrowser from 'expo-web-browser';
-import * as Crypto from 'expo-crypto';
+import { AuthFlowError, revealsAccount } from './authErrors';
+import { markCodeSent } from './resendWait';
 
 /**
  * Authentication Service Implementation
@@ -30,8 +29,13 @@ class AuthService implements IAuthService {
       throw new Error('Invalid credentials');
     }
 
-    // Get or create user profile
-    const profile = await profileService.getOrCreateProfile(data.user.id, data.user.email);
+    // The session exists now, so a failure here must say what to do next
+    let profile: Profile;
+    try {
+      profile = await profileService.getOrCreateProfile(data.user.id, data.user.email);
+    } catch {
+      throw new AuthFlowError('profile_load_failed', 'Profile could not be loaded');
+    }
 
     return {
       user: data.user,
@@ -41,12 +45,15 @@ class AuthService implements IAuthService {
   }
 
   /**
-   * Sign up with email, password, and display name
+   * Sign up with email, password, and display name.
+   * Resolves null when the address must be confirmed first. A taken address
+   * gets that same answer, so sign-up cannot be used to find out who has an
+   * account.
    */
   async signUp(email: string, password: string, displayName: string): Promise<{
     user: User;
-    session: Session | null;
-  }> {
+    session: Session;
+  } | null> {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
@@ -57,9 +64,16 @@ class AuthService implements IAuthService {
       },
     });
 
-    if (error) throw error;
-    if (!data.user) {
+    if (error && !revealsAccount(error)) throw error;
+    if (!error && !data.user) {
       throw new Error('Failed to create account');
+    }
+    // No session: a new address that must be confirmed, or a taken one (which
+    // Supabase answers with a made-up user). The user object is not passed on,
+    // so nothing later can tell the two apart.
+    if (error || !data.user || !data.session) {
+      markCodeSent(email);
+      return null;
     }
 
     return {
@@ -69,11 +83,43 @@ class AuthService implements IAuthService {
   }
 
   /**
-   * Sign out the current user
+   * Send the sign-up confirmation email again
+   */
+  async resendVerification(email: string): Promise<void> {
+    const { error } = await supabase.auth.resend({ type: 'signup', email });
+    if (error && !revealsAccount(error)) throw error;
+    markCodeSent(email);
+  }
+
+  /**
+   * Sign out the current user. The session on this device always ends, even
+   * when the server cannot be reached.
    */
   async signOut(): Promise<void> {
+    // Order: token first, then the session. The token row is owner-only, so it
+    // can only be cleared while the session still exists. Signing out must not
+    // depend on it, so a failure is only logged.
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session) {
+        const { error: clearError } = await supabase
+          .from('profile_private')
+          .update({ push_token: null, push_token_updated_at: null })
+          .eq('id', session.user.id);
+        if (clearError) throw clearError;
+      }
+    } catch (clearError) {
+      console.error('Could not clear the push token on sign-out:', clearError);
+    }
+
     const { error } = await supabase.auth.signOut();
-    if (error) throw error;
+    if (error) {
+      // The server did not revoke the session. Remove it from this device
+      // anyway; `local` makes no request.
+      console.error('Could not sign out on the server:', error);
+      const { error: localError } = await supabase.auth.signOut({ scope: 'local' });
+      if (localError) throw localError;
+    }
   }
 
   /**
@@ -83,7 +129,7 @@ class AuthService implements IAuthService {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${process.env.EXPO_PUBLIC_APP_URL}/reset-password`,
     });
-    if (error) throw error;
+    if (error && !revealsAccount(error)) throw error;
   }
 
   /**
@@ -133,8 +179,10 @@ class AuthService implements IAuthService {
     profileLoadFailed: boolean;
   }> {
     const { data: { session }, error } = await supabase.auth.getSession();
-    
-    if (error || !session) {
+
+    // Not the same as signed out: the stored session could not be read or refreshed
+    if (error) throw error;
+    if (!session) {
       return { user: null, session: null, profile: null, profileLoadFailed: false };
     }
 
@@ -190,136 +238,6 @@ class AuthService implements IAuthService {
     // Then delete auth account
     const { error } = await supabase.auth.admin.deleteUser(user.id);
     if (error) throw error;
-  }
-
-  /**
-   * Sign in with Google
-   */
-  async signInWithGoogle(): Promise<{
-    user: User;
-    session: Session;
-    profile: Profile | null;
-  }> {
-    try {
-      // Create a random state parameter for security
-      const state = await Crypto.digestStringAsync(
-        Crypto.CryptoDigestAlgorithm.SHA256,
-        Math.random().toString(),
-        { encoding: Crypto.CryptoEncoding.BASE64 }
-      );
-
-      // Create the OAuth URL
-      const redirectUrl = AuthSession.makeRedirectUri({
-        scheme: 'Amenity',
-        path: 'auth/callback',
-      });
-
-      const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?` +
-        `client_id=${process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID}&` +
-        `redirect_uri=${encodeURIComponent(redirectUrl)}&` +
-        `response_type=code&` +
-        `scope=openid%20email%20profile&` +
-        `state=${state}`;
-
-      // Start the OAuth flow
-      const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUrl);
-
-      if (result.type === 'success' && result.url) {
-        const url = new URL(result.url);
-        const code = url.searchParams.get('code');
-        
-        if (!code) {
-          throw new Error('No authorization code received');
-        }
-
-        // Exchange code for session
-        const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-        
-        if (error) throw error;
-        if (!data.user || !data.session) {
-          throw new Error('Failed to create session');
-        }
-
-        // Get or create user profile
-        const profile = await profileService.getOrCreateProfile(data.user.id, data.user.email);
-
-        return {
-          user: data.user,
-          session: data.session,
-          profile,
-        };
-      } else {
-        throw new Error('Authentication was cancelled');
-      }
-    } catch (error) {
-      console.error('Google sign in error:', error);
-      throw error;
-    }
-  }
-
-  /**
-   * Sign in with Apple
-   */
-  async signInWithApple(): Promise<{
-    user: User;
-    session: Session;
-    profile: Profile | null;
-  }> {
-    try {
-      // Create a random state parameter for security
-      const state = await Crypto.digestStringAsync(
-        Crypto.CryptoDigestAlgorithm.SHA256,
-        Math.random().toString(),
-        { encoding: Crypto.CryptoEncoding.BASE64 }
-      );
-
-      // Create the OAuth URL
-      const redirectUrl = AuthSession.makeRedirectUri({
-        scheme: 'Amenity',
-        path: 'auth/callback',
-      });
-
-      const authUrl = `https://appleid.apple.com/auth/authorize?` +
-        `client_id=${process.env.EXPO_PUBLIC_APPLE_CLIENT_ID}&` +
-        `redirect_uri=${encodeURIComponent(redirectUrl)}&` +
-        `response_type=code&` +
-        `scope=name%20email&` +
-        `state=${state}`;
-
-      // Start the OAuth flow
-      const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUrl);
-
-      if (result.type === 'success' && result.url) {
-        const url = new URL(result.url);
-        const code = url.searchParams.get('code');
-        
-        if (!code) {
-          throw new Error('No authorization code received');
-        }
-
-        // Exchange code for session
-        const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-        
-        if (error) throw error;
-        if (!data.user || !data.session) {
-          throw new Error('Failed to create session');
-        }
-
-        // Get or create user profile
-        const profile = await profileService.getOrCreateProfile(data.user.id, data.user.email);
-
-        return {
-          user: data.user,
-          session: data.session,
-          profile,
-        };
-      } else {
-        throw new Error('Authentication was cancelled');
-      }
-    } catch (error) {
-      console.error('Apple sign in error:', error);
-      throw error;
-    }
   }
 
   /**

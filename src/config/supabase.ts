@@ -64,8 +64,10 @@ const createRobustFetch = () => {
           initialDelay: 1000,
           maxDelay: 5000,
           onRetry: (error, attempt) => {
-            console.warn(`⚠️ Retry ${attempt} for:`, urlString);
-            console.warn(`   Error:`, error instanceof Error ? error.message : String(error));
+            console.warn(
+              `Retry ${attempt} for ${urlString}:`,
+              error instanceof Error ? error.message : String(error)
+            );
           },
         }
       );
@@ -79,25 +81,26 @@ export const supabase = createClient<Database>(
   isSupabaseConfigured ? supabaseUrl : 'http://localhost:54321',
   isSupabaseConfigured ? supabaseAnonKey : 'not-configured',
   {
-  auth: {
-    storage: AsyncStorage,
-    autoRefreshToken: true,
-    persistSession: true,
-    detectSessionInUrl: false,
-  },
-  realtime: {
-    params: {
-      eventsPerSecond: 50,
+    auth: {
+      storage: AsyncStorage,
+      autoRefreshToken: true,
+      persistSession: true,
+      detectSessionInUrl: false,
     },
-  },
-  global: {
-    fetch: createRobustFetch(),
-    headers: {
-      'Connection': 'keep-alive',
-      'X-Client-Info': 'amen-app-mobile',
+    realtime: {
+      params: {
+        eventsPerSecond: 50,
+      },
     },
-  },
-});
+    global: {
+      fetch: createRobustFetch(),
+      headers: {
+        'Connection': 'keep-alive',
+        'X-Client-Info': 'amen-app-mobile',
+      },
+    },
+  }
+);
 
 // Helper function to get the current user
 export const getCurrentUser = async () => {

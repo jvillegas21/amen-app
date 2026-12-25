@@ -1,230 +1,97 @@
-import React, { useState, useRef } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  SafeAreaView,
-  Dimensions,
-  ScrollView,
-} from 'react-native';
-import { AuthStackScreenProps } from '@/types/navigation.types';
+import React from 'react';
+import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { AppText, Button } from '@/components/ui';
+import { useAuthStore } from '@/store/auth/authStore';
+import { useThemedStyles, useTokens } from '@/theme/ThemeContext';
+import { Tokens } from '@/theme/tokens';
+import { AuthStackScreenProps } from '@/types/navigation.types';
+import AuthScreen from './components/AuthScreen';
+import { JOURNEY } from './components/journey';
 
-const { width } = Dimensions.get('window');
-
-/**
- * Onboarding Screen - Welcome introduction to the app
- * Based on welcome_onboarding mockups
- */
+/** The first thing a new member sees: what happens to a prayer here. */
 const OnboardingScreen: React.FC<AuthStackScreenProps<'Onboarding'>> = ({ navigation }) => {
-  const [currentSlide, setCurrentSlide] = useState(0);
-  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-
-  const slides = [
-    {
-      id: 1,
-      icon: 'heart',
-      title: 'Connect Through Prayer',
-      description: 'Share your prayer requests and support others in their spiritual journey',
-      color: '#5B21B6',
-    },
-    {
-      id: 2,
-      icon: 'people',
-      title: 'Build Community',
-      description: 'Join prayer groups and connect with believers in your area',
-      color: 'theme.colors.success[700]',
-    },
-    {
-      id: 3,
-      icon: 'book',
-      title: 'Grow in Faith',
-      description: 'Get personalized Bible study suggestions based on your prayers',
-      color: 'theme.colors.error[700]',
-    },
-  ];
-
-  const handleNext = () => {
-    if (currentSlide < slides.length - 1) {
-      const nextSlide = currentSlide + 1;
-      setCurrentSlide(nextSlide);
-      scrollViewRef.current?.scrollTo({
-        x: nextSlide * width,
-        animated: true,
-      });
-    } else {
-      navigation.navigate('ProfileSetup');
-    }
-  };
-
-  const handleSkip = () => {
-    navigation.navigate('ProfileSetup');
-  };
-
-  const handleScroll = (event: any) => {
-    const slideIndex = Math.round(event.nativeEvent.contentOffset.x / width);
-    setCurrentSlide(slideIndex);
-  };
-
-  const renderSlide = (slide: typeof slides[0]) => (
-    <View key={slide.id} style={[styles.slide, { width }]}>
-      <View style={styles.slideContent}>
-        <View style={[styles.iconContainer, { backgroundColor: `${slide.color}15` }]}>
-          <Ionicons name={slide.icon as any} size={80} color={slide.color} />
-        </View>
-        
-        <Text style={styles.slideTitle}>{slide.title}</Text>
-        <Text style={styles.slideDescription}>{slide.description}</Text>
-      </View>
-    </View>
-  );
-
-  const renderPagination = () => (
-    <View style={styles.pagination}>
-      {slides.map((_, index) => (
-        <View
-          key={index}
-          style={[
-            styles.paginationDot,
-            index === currentSlide && styles.paginationDotActive,
-          ]}
-        />
-      ))}
-    </View>
-  );
+  const t = useTokens();
+  const styles = useThemedStyles(makeStyles);
+  const firstName = useAuthStore((state) => state.profile?.display_name.trim().split(/\s+/)[0]);
+  const email = useAuthStore((state) => state.user?.email);
+  const signOut = useAuthStore((state) => state.signOut);
+  const signingOut = useAuthStore((state) => state.isLoading);
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        {/* Skip Button */}
-        <TouchableOpacity style={styles.skipButton} onPress={handleSkip}>
-          <Text style={styles.skipButtonText}>Skip</Text>
-        </TouchableOpacity>
-
-        {/* Slides */}
-        <ScrollView
-          ref={scrollViewRef}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          onMomentumScrollEnd={handleScroll}
-          style={styles.scrollView}
-        >
-          {slides.map(renderSlide)}
-        </ScrollView>
-
-        {/* Pagination */}
-        {renderPagination()}
-
-        {/* Action Buttons */}
-        <View style={styles.buttonContainer}>
-          <TouchableOpacity style={styles.nextButton} onPress={handleNext}>
-            <Text style={styles.nextButtonText}>
-              {currentSlide === slides.length - 1 ? 'Get Started' : 'Next'}
-            </Text>
-            <Ionicons 
-              name={currentSlide === slides.length - 1 ? 'checkmark' : 'arrow-forward'} 
-              size={20} 
-              color="#FFFFFF" 
-            />
-          </TouchableOpacity>
-        </View>
+    <AuthScreen
+      title="How Amen works"
+      subtitle={`${firstName ? `Welcome, ${firstName}.` : 'Welcome.'} Every prayer here can take three steps.`}
+      step={1}
+    >
+      <View style={styles.list}>
+        {JOURNEY.map((step, index) => (
+          <View key={step.label} style={styles.row}>
+            <View style={styles.rail}>
+              <View style={[styles.icon, { backgroundColor: t.color[step.soft] }]}>
+                <Ionicons name={step.icon} size={t.icon.lg} color={t.color[step.color]} />
+              </View>
+              {index < JOURNEY.length - 1 && <View style={styles.line} />}
+            </View>
+            <View style={styles.text}>
+              <AppText variant="title3">{step.label}</AppText>
+              <AppText color="textSecondary" style={styles.detail}>
+                {step.detail}
+              </AppText>
+            </View>
+          </View>
+        ))}
       </View>
-    </SafeAreaView>
+
+      <Button label="Continue" onPress={() => navigation.navigate('ProfileSetup')} />
+
+      {/* The way out for someone who signed in to the wrong account */}
+      <AppText variant="caption" color="textSecondary" align="center" style={styles.account}>
+        {email ? `Signed in as ${email}.` : 'Signed in.'} Not your account?
+      </AppText>
+      <Button label="Sign out" variant="ghost" onPress={signOut} loading={signingOut} />
+    </AuthScreen>
   );
 };
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  content: {
-    flex: 1,
-  },
-  skipButton: {
-    position: 'absolute',
-    top: 60,
-    right: 24,
-    zIndex: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  skipButtonText: {
-    fontSize: 16,
-    color: '#6B7280',
-    fontWeight: '500',
-  },
-  scrollView: {
-    flex: 1,
-  },
-  slide: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-  },
-  slideContent: {
-    alignItems: 'center',
-    maxWidth: 300,
-  },
-  iconContainer: {
-    width: 160,
-    height: 160,
-    borderRadius: 80,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 40,
-  },
-  slideTitle: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#111827',
-    textAlign: 'center',
-    marginBottom: 16,
-  },
-  slideDescription: {
-    fontSize: 16,
-    color: '#6B7280',
-    textAlign: 'center',
-    lineHeight: 24,
-  },
-  pagination: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingVertical: 20,
-  },
-  paginationDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#D1D5DB',
-    marginHorizontal: 4,
-  },
-  paginationDotActive: {
-    backgroundColor: '#5B21B6',
-    width: 24,
-  },
-  buttonContainer: {
-    paddingHorizontal: 24,
-    paddingBottom: 40,
-  },
-  nextButton: {
-    height: 56,
-    backgroundColor: '#5B21B6',
-    borderRadius: 12,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  nextButtonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '600',
-    marginRight: 8,
-  },
-});
+const makeStyles = (t: Tokens) =>
+  StyleSheet.create({
+    list: {
+      flexGrow: 1,
+      marginBottom: t.space[6],
+    },
+    row: {
+      flexDirection: 'row',
+    },
+    rail: {
+      alignItems: 'center',
+      marginRight: t.space[4],
+    },
+    icon: {
+      width: t.space[12],
+      height: t.space[12],
+      borderRadius: t.radius.full,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    // Joins one step to the next
+    line: {
+      flex: 1,
+      width: t.space[0.5],
+      minHeight: t.space[6],
+      marginVertical: t.space[1],
+      backgroundColor: t.color.divider,
+    },
+    text: {
+      flex: 1,
+      paddingBottom: t.space[6],
+    },
+    detail: {
+      marginTop: t.space[1],
+    },
+    account: {
+      marginTop: t.space[4],
+    },
+  });
 
 export default OnboardingScreen;

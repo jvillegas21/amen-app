@@ -138,12 +138,12 @@ class NotificationService {
       if (!user) return;
 
       await supabase
-        .from('profiles')
-        .update({ 
+        .from('profile_private')
+        .upsert({
+          id: user.id,
           push_token: token,
           push_token_updated_at: new Date().toISOString(),
-        })
-        .eq('id', user.id);
+        });
     } catch (error) {
       console.error('Failed to save push token:', error);
     }
