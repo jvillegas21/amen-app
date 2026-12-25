@@ -100,4 +100,71 @@ describe('PrayerCard', () => {
     expect(getByText('Anonymous')).toBeTruthy();
     expect(queryByText('Test User')).toBeNull();
   });
+
+  describe('what the card gives away', () => {
+    // No picture, so the avatar falls back to what the card passes as the name
+    const withoutPicture: Prayer = {
+      ...mockPrayer,
+      user: { id: 'user1', display_name: 'Test User' },
+    };
+
+    it('shows the initials of a named author who has no picture', () => {
+      const { getByText } = renderCard(withoutPicture);
+
+      // The avatar is decorative, so it is hidden from assistive technology
+      expect(getByText('TU', { includeHiddenElements: true })).toBeTruthy();
+    });
+
+    it('shows no initials and no name in any label for an anonymous prayer', () => {
+      const { queryByText, queryByLabelText, getByLabelText } = renderCard({
+        ...withoutPicture,
+        is_anonymous: true,
+      });
+
+      expect(queryByText('TU', { includeHiddenElements: true })).toBeNull();
+      expect(queryByLabelText(/Test User/)).toBeNull();
+      expect(getByLabelText(/^Prayer by Anonymous/)).toBeTruthy();
+    });
+
+    it('gives an anonymous prayer no way to the author', () => {
+      const { getAllByRole } = renderCard({ ...withoutPicture, is_anonymous: true });
+
+      // The prayer itself, pray, comment and share: nothing that opens a profile
+      expect(getAllByRole('button')).toHaveLength(4);
+    });
+
+    it('shows the city only when the location is not hidden', () => {
+      const shown = renderCard({
+        ...mockPrayer,
+        location_city: 'Lisbon',
+        location_granularity: 'city',
+      });
+      expect(shown.getByText('Lisbon')).toBeTruthy();
+      shown.unmount();
+
+      const hidden = renderCard({
+        ...mockPrayer,
+        location_city: 'Lisbon',
+        location_granularity: 'hidden',
+      });
+      expect(hidden.queryByText('Lisbon')).toBeNull();
+    });
+  });
+
+  it('ignores a second tap on Pray while the first is being saved', () => {
+    const { getByLabelText } = render(
+      <PrayerCard
+        prayer={mockPrayer}
+        onPrayPress={mockOnPray}
+        onCommentPress={mockOnComment}
+        onSharePress={mockOnShare}
+        isPraying
+      />,
+      { wrapper: ThemeProvider }
+    );
+
+    fireEvent.press(getByLabelText('Pray for this'));
+
+    expect(mockOnPray).not.toHaveBeenCalled();
+  });
 });

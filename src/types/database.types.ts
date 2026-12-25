@@ -228,9 +228,10 @@ export interface Profile {
   display_name: string;
   avatar_url?: string;
   bio?: string;
-  location_city?: string;
-  location_lat?: number;
-  location_lon?: number;
+  // null once the user turns location sharing off
+  location_city?: string | null;
+  location_lat?: number | null;
+  location_lon?: number | null;
   location_granularity: 'hidden' | 'city' | 'precise';
   onboarding_completed: boolean;
   email_notifications: boolean;
@@ -527,7 +528,8 @@ export interface CreatePrayerRequest {
 export interface UpdatePrayerRequest {
   text?: string;
   privacy_level?: 'public' | 'friends' | 'groups' | 'private';
-  location_city?: string;
+  /** Null clears the stored city. */
+  location_city?: string | null;
   location_lat?: number;
   location_lon?: number;
   location_granularity?: 'hidden' | 'city' | 'precise';

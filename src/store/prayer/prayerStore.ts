@@ -1,8 +1,11 @@
 import { create } from 'zustand';
-import { Prayer, UpdatePrayerRequest } from '@/types/database.types';
+import { Comment, Prayer, UpdatePrayerRequest } from '@/types/database.types';
+import { FeedType } from '@/repositories/prayer.repository';
 import { prayerService } from '@/services/api/prayerService';
+import { commentService } from '@/services/api/commentService';
 import { prayerRealtimeService } from '@/services/realtime/prayerRealtimeService';
 import { offlineService } from '@/services/offline/offlineService';
+import { isAnonymousPrayer } from '@/components/prayer/PrayerCard';
 
 /**
  * Prayer Store Interface
@@ -17,13 +20,17 @@ interface PrayerState {
   hasMore: boolean;
   currentPage: number;
   error: string | null;
+  /** Set only when loading the feed failed. `error` is also set by writes. */
+  feedError: string | null;
   currentFeedType: 'following' | 'discover' | null;
+  /** The feed `prayers` belongs to. */
+  loadedFeed: FeedType | null;
   realtimeSubscriptions: Set<string>;
 
   // Actions
-  fetchPrayers: (feedType: 'following' | 'discover', page?: number) => Promise<void>;
-  refreshPrayers: (feedType: 'following' | 'discover') => Promise<void>;
-  loadMorePrayers: (feedType: 'following' | 'discover') => Promise<void>;
+  fetchPrayers: (feedType: FeedType, page?: number) => Promise<void>;
+  refreshPrayers: (feedType: FeedType) => Promise<void>;
+  loadMorePrayers: (feedType: FeedType) => Promise<void>;
   createPrayer: (prayer: any) => Promise<Prayer>;
   updatePrayer: (prayerId: string, updates: UpdatePrayerRequest) => Promise<void>;
   /**
@@ -33,6 +40,17 @@ interface PrayerState {
   deletePrayer: (prayerId: string) => Promise<void>;
   deletePrayerOptimistic: (prayerId: string) => Promise<void>;
   interactWithPrayer: (prayerId: string, type: 'PRAY' | 'LIKE' | 'SHARE' | 'SAVE') => Promise<void>;
+  /**
+   * Marks a prayer answered and, when given, posts the testimony as a comment.
+   * Rejects, with the prayer back as it was, when the status could not be
+   * saved. A testimony that could not be posted does not undo the answer.
+   */
+  markPrayerAnswered: (
+    prayerId: string,
+    testimony?: string
+  ) => Promise<{ testimony?: Comment; testimonyFailed: boolean }>;
+  /** Forgets everything that belongs to the signed-in user. Call on sign-out. */
+  reset: () => void;
   clearError: () => void;
   setLoading: (loading: boolean) => void;
   
@@ -43,6 +61,9 @@ interface PrayerState {
   updatePrayerFromRealtime: (prayer: Prayer) => void;
   updatePrayerInteraction: (prayerId: string, interactionCount: number, userInteraction: any) => void;
 }
+
+/** Counts feed requests, so that a response that arrives late is dropped. */
+let latestFeedRequest = 0;
 
 /**
  * Prayer Store Implementation
@@ -56,19 +77,33 @@ export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
   hasMore: true,
   currentPage: 1,
   error: null,
+  feedError: null,
   currentFeedType: null,
+  loadedFeed: null,
   realtimeSubscriptions: new Set(),
 
   // Fetch Prayers
-  fetchPrayers: async (feedType: 'following' | 'discover', page = 1) => {
-    set({ isLoading: true, error: null });
-    
+  fetchPrayers: async (feedType: FeedType, page = 1) => {
+    const request = ++latestFeedRequest;
+    // Another feed's prayers must not show under this one while it loads
+    const switched = get().loadedFeed !== feedType;
+    set({
+      isLoading: true,
+      isRefreshing: false,
+      error: null,
+      feedError: null,
+      loadedFeed: feedType,
+      ...(switched ? { prayers: [], currentPage: 1, hasMore: true } : {}),
+    });
+
     try {
       const prayers = await prayerService.fetchPrayers({
         feedType,
         page,
         limit: 20,
       });
+      // A newer request (another feed, a refresh) owns the list now
+      if (request !== latestFeedRequest) return;
 
       set({
         prayers: page === 1 ? prayers : [...get().prayers, ...prayers],
@@ -77,23 +112,24 @@ export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
         isLoading: false,
       });
     } catch (error) {
-      set({
-        error: error instanceof Error ? error.message : 'Failed to fetch prayers',
-        isLoading: false,
-      });
+      if (request !== latestFeedRequest) return;
+      const message = error instanceof Error ? error.message : 'Failed to fetch prayers';
+      set({ error: message, feedError: message, isLoading: false });
     }
   },
 
   // Refresh Prayers
-  refreshPrayers: async (feedType: 'following' | 'discover') => {
-    set({ isRefreshing: true, error: null });
-    
+  refreshPrayers: async (feedType: FeedType) => {
+    const request = ++latestFeedRequest;
+    set({ isRefreshing: true, isLoading: false, error: null, feedError: null });
+
     try {
       const prayers = await prayerService.fetchPrayers({
         feedType,
         page: 1,
         limit: 20,
       });
+      if (request !== latestFeedRequest) return;
 
       set({
         prayers,
@@ -102,15 +138,14 @@ export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
         isRefreshing: false,
       });
     } catch (error) {
-      set({
-        error: error instanceof Error ? error.message : 'Failed to refresh prayers',
-        isRefreshing: false,
-      });
+      if (request !== latestFeedRequest) return;
+      const message = error instanceof Error ? error.message : 'Failed to refresh prayers';
+      set({ error: message, feedError: message, isRefreshing: false });
     }
   },
 
   // Load More Prayers
-  loadMorePrayers: async (feedType: 'following' | 'discover') => {
+  loadMorePrayers: async (feedType: FeedType) => {
     const { currentPage, hasMore, isLoading } = get();
     
     if (!hasMore || isLoading) return;
@@ -129,9 +164,14 @@ export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
       if (isOnline) {
         // Online: Create prayer directly
         const newPrayer = await prayerService.createPrayer(prayerData);
-        
+        // A new prayer is not answered, and Discover lists public prayers only
+        const { loadedFeed } = get();
+        const belongs =
+          loadedFeed !== 'answered' &&
+          (loadedFeed !== 'discover' || newPrayer.privacy_level === 'public');
+
         set({
-          prayers: [newPrayer, ...get().prayers],
+          prayers: belongs ? [newPrayer, ...get().prayers] : get().prayers,
           isLoading: false,
         });
 
@@ -370,12 +410,9 @@ export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
       
       if (isOnline) {
         // Online: Make API call
-        console.log('Making API call for prayer interaction:', prayerId, type);
         await prayerService.interactWithPrayer(prayerId, { type });
-        console.log('API call completed successfully');
       } else {
         // Offline: Queue action for later sync
-        console.log('Offline mode - queuing action');
         await offlineService.queueAction({
           type: 'INTERACT_PRAYER',
           data: {
@@ -394,6 +431,55 @@ export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
       });
       throw error;
     }
+  },
+
+  markPrayerAnswered: async (prayerId: string, testimony?: string) => {
+    const setStatus = (status: Prayer['status']) =>
+      set({
+        prayers: get().prayers.map((prayer: Prayer) =>
+          prayer.id === prayerId ? { ...prayer, status } : prayer
+        ),
+      });
+    const previous: Prayer['status'] | undefined = get().prayers.find(
+      (prayer: Prayer) => prayer.id === prayerId
+    )?.status;
+
+    setStatus('answered');
+    let saved: Prayer;
+    try {
+      saved = await prayerService.updatePrayer(prayerId, { status: 'answered' });
+    } catch (error) {
+      // Not saved, or not known to be saved: show the prayer as it was. Saving
+      // again is safe, because it sets the same status.
+      if (previous) setStatus(previous);
+      throw error;
+    }
+
+    // A comment carries its author's name, which would unmask an anonymous prayer
+    if (!testimony || isAnonymousPrayer(saved)) return { testimonyFailed: false };
+    try {
+      const comment = await commentService.createComment({ prayer_id: prayerId, text: testimony });
+      return { testimony: comment, testimonyFailed: false };
+    } catch {
+      return { testimonyFailed: true };
+    }
+  },
+
+  reset: () => {
+    // A feed still loading belongs to the user who is leaving
+    latestFeedRequest++;
+    get().unsubscribeFromRealtime();
+    set({
+      prayers: [],
+      deletingPrayerIds: new Set<string>(),
+      isLoading: false,
+      isRefreshing: false,
+      hasMore: true,
+      currentPage: 1,
+      error: null,
+      feedError: null,
+      loadedFeed: null,
+    });
   },
 
   // Clear Error
@@ -416,10 +502,10 @@ export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
       feedType,
       undefined,
       (prayer: Prayer) => {
-        // Add new prayer to the beginning of the list
-        set({
-          prayers: [prayer, ...get().prayers],
-        });
+        // Add or replace: the same callback reports updates, and a prayer
+        // created on this device is already in the list
+        const others = get().prayers.filter((item: Prayer) => item.id !== prayer.id);
+        set({ prayers: [prayer, ...others] });
       }
     );
     

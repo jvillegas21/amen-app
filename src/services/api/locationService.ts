@@ -312,19 +312,42 @@ class LocationService {
     try {
       const { error } = await supabase
         .from('profiles')
-        .update({
-          // The column has no region or country level, so those stay hidden.
-          location_granularity:
-            preference.granularity === 'exact'
-              ? 'precise'
-              : preference.granularity === 'city'
-                ? 'city'
-                : 'hidden',
-          updated_at: new Date().toISOString(),
-        })
+        .update(
+          preference.shareLocation
+            ? {
+                // The column has no region or country level, so those stay hidden.
+                location_granularity:
+                  preference.granularity === 'exact'
+                    ? 'precise'
+                    : preference.granularity === 'city'
+                      ? 'city'
+                      : 'hidden',
+                updated_at: new Date().toISOString(),
+              }
+            : {
+                // Sharing is off: hide the location whatever granularity is
+                // still selected, and forget the stored city and coordinates.
+                location_granularity: 'hidden',
+                location_city: null,
+                location_lat: null,
+                location_lon: null,
+                updated_at: new Date().toISOString(),
+              }
+        )
         .eq('id', userId);
 
       if (error) throw error;
+
+      if (!preference.shareLocation) {
+        // The database keeps coordinates in the owner-only table, and the
+        // write above cannot clear them there: it only ever sees nulls.
+        const { error: privateError } = await supabase
+          .from('profile_private')
+          .update({ location_lat: null, location_lon: null })
+          .eq('id', userId);
+
+        if (privateError) throw privateError;
+      }
     } catch (error) {
       console.error('Error updating location preference:', error);
       throw error;

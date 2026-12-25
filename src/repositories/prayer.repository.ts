@@ -2,6 +2,12 @@ import { supabase } from '@/config/supabase';
 import { Prayer, CreatePrayerRequest, UpdatePrayerRequest } from '@/types/database.types';
 import { BaseRepositoryImpl } from './base.repository';
 
+export type FeedType = 'following' | 'discover' | 'answered';
+
+/** PostgREST returns an embedded `comments(count)` as `[{ count }]`. */
+const commentCountOf = (embed: unknown): number =>
+  Array.isArray(embed) ? embed[0]?.count ?? 0 : Number(embed) || 0;
+
 /**
  * Prayer Repository
  * Handles all prayer-related database operations with optimized queries
@@ -12,7 +18,7 @@ export class PrayerRepository extends BaseRepositoryImpl {
    * Fixes N+1 query problem by using joins and aggregations
    */
   async getPrayersWithDetails(params: {
-    feedType: 'following' | 'discover';
+    feedType: FeedType;
     groupId?: string;
     page: number;
     limit: number;
@@ -35,27 +41,17 @@ export class PrayerRepository extends BaseRepositoryImpl {
         this.handleError(error, 'getPrayersWithDetails (following)');
       }
 
-      // Transform the data to match our Prayer interface
-      return ((data as any[]) || []).map((prayer: any) => ({
-        id: prayer.id,
-        user_id: prayer.user_id,
-        text: prayer.text,
-        privacy_level: prayer.privacy_level,
-        status: prayer.status,
-        created_at: prayer.created_at,
-        location_city: prayer.location_city,
-        location_lat: prayer.location_lat,
-        location_lon: prayer.location_lon,
-        location_granularity: prayer.location_granularity,
-        user: {
-          id: prayer.user_id,
-          display_name: prayer.display_name, // Use the actual field name from the function
-          avatar_url: prayer.avatar_url, // Use the actual field name from the function
-        },
-        pray_count: prayer.interaction_counts?.pray_count || 0,
-        like_count: prayer.interaction_counts?.like_count || 0,
-        comment_count: prayer.comment_count || 0,
-      })) as Prayer[];
+      // The function returns the author's name and picture as flat columns. For
+      // someone else's anonymous prayer it returns no author at all.
+      return ((data as any[]) || []).map(
+        ({ display_name, avatar_url, interaction_counts, ...prayer }: any) => ({
+          ...prayer,
+          user: prayer.user_id ? { id: prayer.user_id, display_name, avatar_url } : undefined,
+          pray_count: interaction_counts?.pray_count || 0,
+          like_count: interaction_counts?.like_count || 0,
+          comment_count: commentCountOf(prayer.comment_count),
+        })
+      ) as Prayer[];
     }
 
     // For discover feed or when no user ID, use optimized query with joins
@@ -73,7 +69,8 @@ export class PrayerRepository extends BaseRepositoryImpl {
           user_id
         )
       `)
-      .order('created_at', { ascending: false })
+      // Answered prayers lead with the most recently answered
+      .order(feedType === 'answered' ? 'updated_at' : 'created_at', { ascending: false })
       .range(offset, offset + limit - 1);
 
 
@@ -82,6 +79,9 @@ export class PrayerRepository extends BaseRepositoryImpl {
       query = query.eq('group_id', groupId);
     } else if (feedType === 'discover') {
       query = query.eq('privacy_level', 'public');
+    } else if (feedType === 'answered') {
+      // Every answered prayer the reader is allowed to see
+      query = query.eq('status', 'answered');
     }
 
     const { data, error } = await query as any;
@@ -172,7 +172,7 @@ export class PrayerRepository extends BaseRepositoryImpl {
       ...(data as any),
       pray_count: prayCount,
       like_count: likeCount,
-      comment_count: (data as any).comment_count || 0,
+      comment_count: commentCountOf((data as any).comment_count),
       user_interaction: userInteraction,
       save_count: saveCount,
       share_count: shareCount,
@@ -194,7 +194,6 @@ export class PrayerRepository extends BaseRepositoryImpl {
       group_id: prayerData.group_id,
       is_anonymous: prayerData.is_anonymous || false,
       tags: prayerData.tags || [],
-      category: prayerData.category, // Store category for backward compatibility
       images: prayerData.images || [],
       status: 'open' as const,
     };
@@ -338,7 +337,7 @@ export class PrayerRepository extends BaseRepositoryImpl {
         ...prayer,
         pray_count: prayCount,
         like_count: likeCount,
-        comment_count: prayer.comment_count || 0,
+        comment_count: commentCountOf(prayer.comment_count),
       };
     });
   }
@@ -397,7 +396,7 @@ export class PrayerRepository extends BaseRepositoryImpl {
         ...prayer,
         pray_count: prayCount,
         like_count: likeCount,
-        comment_count: prayer.comment_count || 0,
+        comment_count: commentCountOf(prayer.comment_count),
       };
     });
   }

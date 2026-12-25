@@ -1,0 +1,7 @@
+# Prayer loop (unit D). One path per line, relative to the project root.
+src/screens/main/HomeScreen.tsx
+src/screens/prayer/CreatePrayerScreen.tsx
+src/screens/prayer/EditPrayerScreen.tsx
+src/screens/prayer/PrayerDetailsScreen.tsx
+src/components/prayer
+src/components/performance
