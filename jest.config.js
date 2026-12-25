@@ -20,6 +20,6 @@ module.exports = {
   coverageReporters: ['text-summary', 'lcov'],
   // The measured floor. Raise it as coverage grows; never lower it.
   coverageThreshold: {
-    global: { statements: 7, branches: 7, functions: 5, lines: 8 },
+    global: { statements: 26, branches: 22, functions: 24, lines: 26 },
   },
 };
