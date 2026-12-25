@@ -102,7 +102,7 @@ select pg_temp.q('O', 'group.repository:261 remove member', 'some', 'delete from
 select pg_temp.q('N', 'group.repository:374 public groups', 'some', 'select * from public.groups where privacy = ''public''');
 select pg_temp.q('N', 'group.repository:412 search', 'some', 'select * from public.groups where name ilike ''%circle%'' or description ilike ''%circle%''');
 select pg_temp.q('M', 'group.repository:458 my memberships', 'some', 'select group_id, id, role, joined_at from public.group_members where group_id in ({G}) and user_id = {M}');
-select pg_temp.q('N', 'groupService:174 find closed group by code (needs app change)', 'none', 'select * from public.groups where invite_code = ''CLOSED01''');
+select pg_temp.q('N', 'groupService:174 find closed group by code (needs app change)', 'none', 'select * from public.groups where invite_code = {code:G}');
 select pg_temp.q('N', 'searchService:249 groups.owner_id', 'broken', 'select owner_id from public.groups');
 
 -- Messages and notifications

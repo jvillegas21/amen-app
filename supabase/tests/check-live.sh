@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Read-only checks of the live Supabase project. Passes only after the lockdown has been applied.
+# Read-only checks of the live Supabase project. Passes only when every file in supabase/migrations has been
+# applied: the baseline, the lockdown and the hardening (three versions).
 # The project ref is passed on every call, so the directory does not need to be linked.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
