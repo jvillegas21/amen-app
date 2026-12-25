@@ -107,7 +107,7 @@ export const useNotifications = (): UseNotificationsReturn => {
       await notificationService.sendLocalNotification({
         type: 'system',
         title: 'Test Notification',
-        body: 'This is a test notification from Amenity',
+        body: 'This is a test notification from Amen',
         data: {},
       });
     } catch (err) {

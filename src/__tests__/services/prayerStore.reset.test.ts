@@ -3,6 +3,7 @@
  * nothing they were still loading may arrive afterwards.
  */
 import { prayerService } from '@/services/api/prayerService';
+import { offlineService } from '@/services/offline/offlineService';
 import { prayerRealtimeService } from '@/services/realtime/prayerRealtimeService';
 import { usePrayerStore } from '@/store/prayer/prayerStore';
 import { Prayer } from '@/types/database.types';
@@ -98,5 +99,80 @@ describe('prayerStore.reset', () => {
     await loading;
 
     expect(usePrayerStore.getState().feedError).toBeNull();
+  });
+
+  describe('a write that settles after the reset', () => {
+    /** A promise the test settles by hand. */
+    const deferred = <T,>() => {
+      let resolve: (value: T) => void = () => undefined;
+      let reject: (error: Error) => void = () => undefined;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    };
+    const isOnline = offlineService.isOnline as jest.Mock;
+    /** Lets the store get past its connection check and send the request. */
+    const requestSent = () => new Promise((resolve) => setImmediate(resolve));
+
+    beforeEach(() => {
+      isOnline.mockResolvedValue(true);
+      usePrayerStore.setState({ prayers: [prayer], loadedFeed: 'following' });
+    });
+
+    it('does not bring the prayers back when a delete fails', async () => {
+      const request = deferred<void>();
+      (prayerService.deletePrayer as jest.Mock).mockReturnValue(request.promise);
+      const deleting = usePrayerStore.getState().deletePrayerOptimistic(prayer.id);
+
+      usePrayerStore.getState().reset();
+      request.reject(new Error('Network request failed'));
+      await expect(deleting).rejects.toThrow('Network request failed');
+
+      expect(usePrayerStore.getState().prayers).toEqual([]);
+      expect(usePrayerStore.getState().error).toBeNull();
+    });
+
+    it('does not bring the prayers back when praying fails', async () => {
+      const request = deferred<void>();
+      (prayerService.interactWithPrayer as jest.Mock).mockReturnValue(request.promise);
+      const praying = usePrayerStore.getState().interactWithPrayer(prayer.id, 'PRAY');
+      await requestSent();
+
+      usePrayerStore.getState().reset();
+      request.reject(new Error('Network request failed'));
+      await expect(praying).rejects.toThrow('Network request failed');
+
+      expect(usePrayerStore.getState().prayers).toEqual([]);
+      expect(usePrayerStore.getState().error).toBeNull();
+    });
+
+    it('does not add a prayer that was still being created', async () => {
+      const request = deferred<Prayer>();
+      (prayerService.createPrayer as jest.Mock).mockReturnValue(request.promise);
+      const creating = usePrayerStore.getState().createPrayer({ text: prayer.text });
+      await requestSent();
+
+      usePrayerStore.getState().reset();
+      request.resolve({ ...prayer, id: 'prayer-new' });
+      await creating;
+
+      expect(prayerService.createPrayer).toHaveBeenCalled();
+      expect(usePrayerStore.getState().prayers).toEqual([]);
+    });
+
+    it('does not queue an offline action for the user who left', async () => {
+      const connection = deferred<boolean>();
+      isOnline.mockReturnValue(connection.promise);
+      const praying = usePrayerStore.getState().interactWithPrayer(prayer.id, 'PRAY');
+
+      usePrayerStore.getState().reset();
+      connection.resolve(false);
+      await praying;
+
+      expect(offlineService.queueAction).not.toHaveBeenCalled();
+      expect(usePrayerStore.getState().prayers).toEqual([]);
+    });
   });
 });

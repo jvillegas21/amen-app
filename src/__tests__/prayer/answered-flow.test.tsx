@@ -321,6 +321,17 @@ describe('marking an anonymous prayer answered', () => {
     expect(result).toEqual({ testimonyFailed: false });
   });
 
+  it('posts no testimony when the saved prayer does not come back', async () => {
+    usePrayerStore.setState({ prayers: [prayer()] });
+    mockPrayers.updatePrayer.mockResolvedValue(null as never);
+
+    const result = await usePrayerStore.getState().markPrayerAnswered('prayer-1', TESTIMONY);
+
+    expect(storedPrayer().status).toBe('answered');
+    expect(mockComments.createComment).not.toHaveBeenCalled();
+    expect(result).toEqual({ testimonyFailed: false });
+  });
+
   it('posts the testimony of a named prayer from the store', async () => {
     usePrayerStore.setState({ prayers: [prayer()] });
 
@@ -425,6 +436,16 @@ describe('comments on a prayer', () => {
       expect(screen.queryByLabelText('Add a comment')).toBeNull();
       expect(screen.queryByRole('button', { name: 'Post comment' })).toBeNull();
       expect(screen.getByText(/A comment would show your name/)).toBeTruthy();
+    });
+
+    it('tells its owner why when they press Comment on the card', async () => {
+      await openPrayer(prayer({ is_anonymous: true }));
+      expect(screen.getAllByText(/A comment would show your name/)).toHaveLength(1);
+
+      fireEvent.press(screen.getByRole('button', { name: 'Comment on prayer' }));
+
+      // The note under the comments, and now a message where the press happened
+      expect(screen.getAllByText(/A comment would show your name/)).toHaveLength(2);
     });
 
     it('gives its owner no way to comment when the prayer came without the flag', async () => {

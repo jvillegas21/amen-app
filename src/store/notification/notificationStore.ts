@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { Notification } from '@/types/database.types';
 import { notificationService } from '@/services/api/notificationService';
+import { useAuthStore } from '@/store/auth/authStore';
 
 /**
  * Notification Store Interface
@@ -28,9 +29,15 @@ interface NotificationState {
   updateUnreadCount: () => Promise<void>;
   subscribeToNotifications: (userId: string) => void;
   unsubscribeFromNotifications: () => void;
+  /** Forgets everything that belongs to the signed-in user. Call when a session ends. */
+  reset: () => void;
   clearError: () => void;
   setLoading: (loading: boolean) => void;
 }
+
+/** Whether `userId` is still the signed-in user. A result loaded for anyone else is dropped. */
+const isStillSignedIn = (userId: string): boolean =>
+  useAuthStore.getState().profile?.id === userId;
 
 /**
  * Notification Store Implementation
@@ -50,17 +57,18 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   fetchNotifications: async (page = 1) => {
     const { notifications } = get();
     set({ isLoading: true, error: null });
-    
+    let userId: string | undefined;
+
     try {
       // Get user ID from auth store
-      const { useAuthStore } = await import('@/store/auth/authStore');
-      const { profile } = useAuthStore.getState();
-      
-      if (!profile?.id) {
+      userId = useAuthStore.getState().profile?.id;
+
+      if (!userId) {
         throw new Error('User not authenticated');
       }
 
-      const newNotifications = await notificationService.getNotifications(profile.id, page, 20);
+      const newNotifications = await notificationService.getNotifications(userId, page, 20);
+      if (!isStillSignedIn(userId)) return;
 
       set({
         notifications: page === 1 ? newNotifications : [...notifications, ...newNotifications],
@@ -69,6 +77,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
         isLoading: false,
       });
     } catch (error) {
+      if (userId && !isStillSignedIn(userId)) return;
       set({
         error: error instanceof Error ? error.message : 'Failed to fetch notifications',
         isLoading: false,
@@ -79,16 +88,17 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   // Refresh Notifications
   refreshNotifications: async () => {
     set({ isRefreshing: true, error: null });
-    
+    let userId: string | undefined;
+
     try {
-      const { useAuthStore } = await import('@/store/auth/authStore');
-      const { profile } = useAuthStore.getState();
-      
-      if (!profile?.id) {
+      userId = useAuthStore.getState().profile?.id;
+
+      if (!userId) {
         throw new Error('User not authenticated');
       }
 
-      const notifications = await notificationService.getNotifications(profile.id, 1, 20);
+      const notifications = await notificationService.getNotifications(userId, 1, 20);
+      if (!isStillSignedIn(userId)) return;
 
       set({
         notifications,
@@ -97,6 +107,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
         isRefreshing: false,
       });
     } catch (error) {
+      if (userId && !isStillSignedIn(userId)) return;
       set({
         error: error instanceof Error ? error.message : 'Failed to refresh notifications',
         isRefreshing: false,
@@ -135,9 +146,8 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   // Mark All as Read
   markAllAsRead: async () => {
     try {
-      const { useAuthStore } = await import('@/store/auth/authStore');
       const { profile } = useAuthStore.getState();
-      
+
       if (!profile?.id) {
         throw new Error('User not authenticated');
       }
@@ -183,14 +193,14 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   // Update Unread Count
   updateUnreadCount: async () => {
     try {
-      const { useAuthStore } = await import('@/store/auth/authStore');
       const { profile } = useAuthStore.getState();
-      
+
       if (!profile?.id) {
         throw new Error('User not authenticated');
       }
 
       const count = await notificationService.getUnreadCount(profile.id);
+      if (!isStillSignedIn(profile.id)) return;
       set({ unreadCount: count });
     } catch (error) {
       console.error('Failed to update unread count:', error);
@@ -224,9 +234,30 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     }
   },
 
+  reset: () => {
+    get().unsubscribeFromNotifications();
+    set({
+      notifications: [],
+      unreadCount: 0,
+      isLoading: false,
+      isRefreshing: false,
+      hasMore: true,
+      currentPage: 1,
+      error: null,
+    });
+  },
+
   // Clear Error
   clearError: () => set({ error: null }),
 
   // Set Loading
   setLoading: (loading: boolean) => set({ isLoading: loading }),
 }));
+
+// Notifications belong to one user. Whenever the signed-in user changes
+// (sign-out, a session that ended, another account), start empty.
+useAuthStore.subscribe((state, previous) => {
+  if (state.profile?.id !== previous.profile?.id) {
+    useNotificationStore.getState().reset();
+  }
+});

@@ -1,6 +1,7 @@
 /**
  * The prayer loop, end to end: feed -> create -> pray -> comment -> mark
- * answered -> celebration -> the prayer under Answered.
+ * answered -> celebration -> the prayer under Answered. Then the owner's view
+ * of their own anonymous prayer.
  *
  * The mock keeps prayers, interactions and comments in memory for one run, so
  * what the app writes is what it reads back.
@@ -9,6 +10,8 @@ const ANA = { id: '33333333-3333-4333-8333-333333333333', display_name: 'Ana Flo
 const NEW_PRAYER = 'Please pray for my surgery on Friday.';
 const COMMENT = 'Thank you for standing with me.';
 const TESTIMONY = 'The surgery went well. God is good.';
+const OWN_ANONYMOUS = 'I am struggling and have told no one. Please pray for me.';
+const NO_COMMENT_NOTE = 'A comment would show your name';
 
 const param = (request, name) =>
   new URL(request.url, 'http://127.0.0.1').searchParams.get(name) || '';
@@ -76,6 +79,14 @@ module.exports = {
           status: 'answered',
           text: 'Our baby arrived safely last night. Thank you for every prayer.',
           created_at: new Date(Date.now() - 3 * 86400e3).toISOString(),
+        }),
+        // The signed-in user's own prayer, posted anonymously
+        prayerRow({
+          id: '44444444-4444-4444-8444-444444444444',
+          user_id: mock.user.id,
+          is_anonymous: true,
+          text: OWN_ANONYMOUS,
+          created_at: new Date(Date.now() - 5 * 86400e3).toISOString(),
         }),
       ],
       interactions: [],
@@ -173,7 +184,7 @@ module.exports = {
     });
   },
 
-  async run({ page, screenshot: capture }) {
+  async run({ page, mock, screenshot: capture }) {
     // Let sheets, toasts and the segment highlight finish moving first
     const screenshot = async (step) => {
       await page.waitForTimeout(500);
@@ -253,5 +264,31 @@ module.exports = {
     await text('Our baby arrived safely').waitFor();
     await text(NEW_PRAYER).waitFor();
     await screenshot('11-answered-feed');
+
+    // The owner of an anonymous prayer: their name is nowhere on its screen,
+    // and there is no way to comment or to add a testimony, which would name them
+    const shown = (locator) => locator.locator('visible=true').count();
+    await tab('Following').click();
+    await text(OWN_ANONYMOUS).click();
+    await text(NO_COMMENT_NOTE).waitFor();
+    if (await shown(page.getByText(mock.profile.display_name))) {
+      throw new Error('an anonymous prayer must not show its owner their own name');
+    }
+    if (await shown(page.getByLabel('Add a comment'))) {
+      throw new Error('the owner of an anonymous prayer must not get a comment field');
+    }
+
+    // "Comment" on the card has nothing to focus, so it says why
+    await button('Comment on prayer').click();
+    await page.getByText(NO_COMMENT_NOTE).locator('visible=true').nth(1).waitFor();
+    await screenshot('12-anonymous-owner');
+    await button('Dismiss message').click();
+
+    await button('Mark as answered').click();
+    await button("Yes, it's answered").waitFor();
+    if (await shown(page.getByLabel('Your testimony (optional)'))) {
+      throw new Error('an anonymous prayer must not offer a testimony');
+    }
+    await screenshot('13-anonymous-answer-sheet');
   },
 };

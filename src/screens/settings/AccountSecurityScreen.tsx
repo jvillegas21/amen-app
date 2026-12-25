@@ -89,7 +89,7 @@ const AccountSecurityScreen: React.FC<MainStackScreenProps<'AccountSecurity'>> =
       }
 
       const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Enable biometric authentication for Amenity',
+        promptMessage: 'Enable biometric authentication for Amen',
         fallbackLabel: 'Use passcode',
       });
 

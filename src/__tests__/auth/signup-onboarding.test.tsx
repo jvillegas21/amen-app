@@ -58,6 +58,7 @@ const table = (name: string) => {
   const chain = {
     select: () => chain,
     eq: () => chain,
+    setHeader: () => chain,
     insert: (values: Row) => {
       db.writes.push({ table: name, values });
       if (name === 'profiles' && !db.profileError) db.profile = { ...values };
@@ -144,6 +145,7 @@ beforeEach(() => {
     isAuthenticated: false,
     isOnboardingComplete: false,
     isLoading: false,
+    signOutIncomplete: false,
     error: null,
   });
 });
@@ -581,7 +583,7 @@ describe('Auth store', () => {
 });
 
 describe('Sign-out', () => {
-  it('clears this device\'s push token from the private profile before the session ends', async () => {
+  it('ends the session on this device first, then clears its push token from the private profile', async () => {
     const order: string[] = [];
     auth.getSession.mockResolvedValue({ data: { session }, error: null });
     auth.signOut.mockImplementation(async () => {
@@ -598,7 +600,8 @@ describe('Sign-out', () => {
     expect(db.writes).toEqual([
       { table: 'profile_private', values: { push_token: null, push_token_updated_at: null } },
     ]);
-    expect(order).toEqual(['profile_private', 'signOut']);
+    // Nothing may be waited for while this device still holds the session
+    expect(order).toEqual(['signOut', 'profile_private']);
   });
 
   it('still signs out when the token cannot be cleared', async () => {
@@ -614,15 +617,27 @@ describe('Sign-out', () => {
 
   it('ends the session on this device when the server cannot be reached', async () => {
     auth.getSession.mockResolvedValue({ data: { session }, error: null });
-    auth.signOut.mockImplementation(async (options?: { scope: string }) =>
-      options?.scope === 'local' ? { error: null } : { error: networkError() }
-    );
+    auth.signOut.mockResolvedValue({ error: networkError() });
 
     await authService.signOut();
 
-    // The token is cleared first, while the session that may write it still exists
+    // One call: `local` removes the session before it asks the server, so no
+    // second attempt is needed. The token is still cleared, as the old user.
+    expect(auth.signOut.mock.calls).toEqual([[{ scope: 'local' }]]);
     expect(db.writes.map((write) => write.table)).toEqual(['profile_private']);
-    expect(auth.signOut.mock.calls).toEqual([[], [{ scope: 'local' }]]);
+  });
+
+  it('says on the first screen when the session could not be removed from this device', async () => {
+    db.profile = { ...onboardedProfile, onboarding_completed: false };
+    auth.getSession.mockResolvedValue({ data: { session }, error: null });
+    auth.signOut.mockRejectedValue(new Error('Storage is not available'));
+    renderApp();
+    await screen.findByText('How Amen works');
+
+    press('Sign out');
+
+    expect(await screen.findByText(/could not be signed out completely/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Get started' })).toBeTruthy();
   });
 
   it('clears the signed-in state even when nothing could be reached or removed', async () => {

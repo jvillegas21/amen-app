@@ -16,6 +16,7 @@ export const queryMock = (result: unknown = { data: null, error: null }) => ({
   ilike: jest.fn().mockReturnThis(),
   single: jest.fn().mockReturnThis(),
   maybeSingle: jest.fn().mockReturnThis(),
+  setHeader: jest.fn().mockReturnThis(),
   then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) =>
     (result instanceof Error ? Promise.reject(result) : Promise.resolve(result)).then(resolve, reject),
 });

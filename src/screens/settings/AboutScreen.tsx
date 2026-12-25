@@ -48,7 +48,7 @@ const AboutScreen: React.FC<MainStackScreenProps<'About'>> = ({ navigation }) =>
 
   const handleShareApp = () => {
     // TODO: Implement share functionality
-    Alert.alert('Share App', 'Share Amenity with your friends!');
+    Alert.alert('Share App', 'Share Amen with your friends!');
   };
 
   const renderInfoSection = () => (
@@ -57,7 +57,7 @@ const AboutScreen: React.FC<MainStackScreenProps<'About'>> = ({ navigation }) =>
         <View style={styles.appIcon}>
           <Ionicons name="heart" size={48} color="#5B21B6" />
         </View>
-        <Text style={styles.appName}>Amenity</Text>
+        <Text style={styles.appName}>Amen</Text>
         <Text style={styles.appTagline}>Prayer Community App</Text>
         <Text style={styles.appVersion}>Version 1.0.0</Text>
       </View>
@@ -66,9 +66,9 @@ const AboutScreen: React.FC<MainStackScreenProps<'About'>> = ({ navigation }) =>
 
   const renderDescriptionSection = () => (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>About Amenity</Text>
+      <Text style={styles.sectionTitle}>About Amen</Text>
       <Text style={styles.description}>
-        Amenity is a prayer community app that connects believers through shared prayer requests, 
+        Amen is a prayer community app that connects believers through shared prayer requests, 
         group prayer sessions, and AI-powered Bible studies. Our mission is to foster spiritual 
         growth and community support through technology.
       </Text>
@@ -149,7 +149,7 @@ const AboutScreen: React.FC<MainStackScreenProps<'About'>> = ({ navigation }) =>
       <TouchableOpacity style={styles.linkItem} onPress={handleShareApp}>
         <View style={styles.linkContent}>
           <Ionicons name="share" size={20} color="theme.colors.success[700]" />
-          <Text style={styles.linkText}>Share Amenity</Text>
+          <Text style={styles.linkText}>Share Amen</Text>
         </View>
         <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
       </TouchableOpacity>
@@ -159,7 +159,7 @@ const AboutScreen: React.FC<MainStackScreenProps<'About'>> = ({ navigation }) =>
   const renderFooter = () => (
     <View style={styles.footer}>
       <Text style={styles.footerText}>
-        © 2024 Amenity. All rights reserved.
+        © 2024 Amen. All rights reserved.
       </Text>
       <Text style={styles.footerText}>
         Made with ❤️ for the prayer community

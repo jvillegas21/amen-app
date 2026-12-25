@@ -36,7 +36,7 @@ const HELP_CATEGORIES: HelpCategory[] = [
   {
     id: 'getting_started',
     title: 'Getting Started',
-    description: 'Learn the basics of using Amenity',
+    description: 'Learn the basics of using Amen',
     icon: 'rocket-outline',
     article_count: 8,
   },

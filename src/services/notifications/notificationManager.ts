@@ -11,16 +11,21 @@ import { supabase } from '@/config/supabase';
 class NotificationManager {
   private isInitialized = false;
   private listeners: any[] = [];
+  /** Counts cleanups, so a start-up that outlives its user stops there. */
+  private cleanups = 0;
 
   /**
    * Initialize notification system
    */
   async initialize(userId: string): Promise<void> {
     if (this.isInitialized) return;
+    const startedAt = this.cleanups;
 
     try {
       // Register for push notifications
       await pushNotificationService.registerForPushNotifications();
+      // The user left meanwhile: nothing may be subscribed for them
+      if (startedAt !== this.cleanups) return;
 
       // Set up notification listeners
       const notificationListeners = pushNotificationService.setupNotificationListeners();
@@ -36,6 +41,7 @@ class NotificationManager {
       // Update unread count
       await useNotificationStore.getState().updateUnreadCount();
 
+      if (startedAt !== this.cleanups) return;
       this.isInitialized = true;
     } catch (error) {
       console.error('Failed to initialize notification system:', error);
@@ -46,6 +52,8 @@ class NotificationManager {
    * Cleanup notification system
    */
   cleanup(): void {
+    this.cleanups++;
+
     // Unsubscribe from real-time notifications
     useNotificationStore.getState().unsubscribeFromNotifications();
 

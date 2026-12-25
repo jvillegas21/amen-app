@@ -49,12 +49,12 @@ const TermsOfServiceScreen: React.FC<MainStackScreenProps<'TermsOfService'>> = (
       
       <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
         {renderSection('1. Acceptance of Terms', [
-          'By accessing and using the Amenity mobile application ("App"), you accept and agree to be bound by the terms and provision of this agreement. If you do not agree to abide by the above, please do not use this service.',
-          'These Terms of Service ("Terms") govern your use of our mobile application and services. By using Amenity, you agree to these terms.'
+          'By accessing and using the Amen mobile application ("App"), you accept and agree to be bound by the terms and provision of this agreement. If you do not agree to abide by the above, please do not use this service.',
+          'These Terms of Service ("Terms") govern your use of our mobile application and services. By using Amen, you agree to these terms.'
         ])}
 
         {renderSection('2. Description of Service', [
-          'Amenity is a mobile application that connects people through prayer and spiritual support. The service allows users to:',
+          'Amen is a mobile application that connects people through prayer and spiritual support. The service allows users to:',
           '• Create and share prayer requests',
           '• Join prayer groups and communities',
           '• Connect with other users for spiritual support',
@@ -88,7 +88,7 @@ const TermsOfServiceScreen: React.FC<MainStackScreenProps<'TermsOfService'>> = (
         ])}
 
         {renderSection('6. Intellectual Property', [
-          'The App and its original content, features, and functionality are owned by Amenity and are protected by international copyright, trademark, patent, trade secret, and other intellectual property laws.',
+          'The App and its original content, features, and functionality are owned by Amen and are protected by international copyright, trademark, patent, trade secret, and other intellectual property laws.',
           'You may not copy, modify, distribute, sell, or lease any part of our services or included software, nor may you reverse engineer or attempt to extract the source code of that software.'
         ])}
 
@@ -115,7 +115,7 @@ const TermsOfServiceScreen: React.FC<MainStackScreenProps<'TermsOfService'>> = (
         ])}
 
         {renderSection('10. Limitation of Liability', [
-          'In no event shall Amenity, nor its directors, employees, partners, agents, suppliers, or affiliates, be liable for any indirect, incidental, special, consequential, or punitive damages, including without limitation, loss of profits, data, use, goodwill, or other intangible losses, resulting from your use of the App.'
+          'In no event shall Amen, nor its directors, employees, partners, agents, suppliers, or affiliates, be liable for any indirect, incidental, special, consequential, or punitive damages, including without limitation, loss of profits, data, use, goodwill, or other intangible losses, resulting from your use of the App.'
         ])}
 
         {renderSection('11. Governing Law', [
@@ -131,7 +131,7 @@ const TermsOfServiceScreen: React.FC<MainStackScreenProps<'TermsOfService'>> = (
         {renderSection('13. Contact Information', [
           'If you have any questions about these Terms of Service, please contact us at:',
           'Email: legal@Amenity.app',
-          'Address: Amenity Support Team, 123 Prayer Street, Faith City, FC 12345'
+          'Address: Amen Support Team, 123 Prayer Street, Faith City, FC 12345'
         ])}
 
         <View style={styles.bottomSpacing} />

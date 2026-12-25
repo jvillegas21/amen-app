@@ -18,6 +18,7 @@ import { isSupabaseConfigured } from '@/config/supabase';
 import { ReducedMotionProvider } from '@/hooks/useReducedMotion';
 import RootNavigator from '@/navigation/RootNavigator';
 import { useAuthStore } from '@/store/auth/authStore';
+import { authService } from '@/services/auth/authService';
 import { notificationManager } from '@/services/notifications/notificationManager';
 import { ThemeProvider, useTokens } from '@/theme/ThemeContext';
 
@@ -61,17 +62,19 @@ export default function App() {
     if (fontsReady) SplashScreen.hideAsync();
   }, [fontsReady]);
 
+  // The bell follows the signed-in user: it stops when they leave (or the app
+  // unmounts) and starts again for whoever signs in next
   useEffect(() => {
-    if (profileId) {
-      notificationManager.initialize(profileId);
-    }
+    if (!profileId) return;
+    notificationManager.initialize(profileId);
+    return () => notificationManager.cleanup();
   }, [profileId]);
 
-  // Cleanup notification system when app unmounts
+  // A session the auth client drops on its own (revoked, refresh rejected)
+  // must sign the app out like a sign-out the user asked for
   useEffect(() => {
-    return () => {
-      notificationManager.cleanup();
-    };
+    const { data } = authService.onSignedOut(() => useAuthStore.getState().handleSignedOut());
+    return () => data.subscription.unsubscribe();
   }, []);
 
   if (!fontsReady) return null;

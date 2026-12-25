@@ -86,7 +86,7 @@ class SharingService {
     try {
       const shareContent: ShareContent = {
         type: 'app',
-        title: 'Amenity - Prayer Community App',
+        title: 'Amen - Prayer Community App',
         message: this.formatAppMessage(),
         url: this.getAppStoreUrl(),
       };
@@ -96,7 +96,7 @@ class SharingService {
       if (result && options.showAlert) {
         Alert.alert(
           options.alertTitle || 'App Shared',
-          options.alertMessage || 'Thank you for sharing Amenity! Help us build a community of prayer and support.',
+          options.alertMessage || 'Thank you for sharing Amen! Help us build a community of prayer and support.',
           [{ text: 'OK' }]
         );
       }
@@ -227,7 +227,7 @@ class SharingService {
       .substring(0, 200);
     
     message += `${firstParagraph}...\n\n`;
-    message += `Join us on Amenity for more Bible studies and prayer support.`;
+    message += `Join us on Amen for more Bible studies and prayer support.`;
 
     return message;
   }
@@ -236,7 +236,7 @@ class SharingService {
    * Format app message for sharing
    */
   private formatAppMessage(): string {
-    return `Join me on Amenity - a beautiful prayer community app where we can share our prayer requests, support each other, and grow in faith together. 
+    return `Join me on Amen - a beautiful prayer community app where we can share our prayer requests, support each other, and grow in faith together. 
 
 ✨ Share prayer requests
 🙏 Pray for others
@@ -244,7 +244,7 @@ class SharingService {
 👥 Join prayer groups
 💝 Build meaningful connections
 
-Download Amenity and let's pray together!`;
+Download Amen and let's pray together!`;
   }
 
   /**
@@ -257,7 +257,7 @@ Download Amenity and let's pray together!`;
       message += `${group.description}\n\n`;
     }
     
-    message += `Connect with others who share your faith and prayer intentions. Join us on Amenity!`;
+    message += `Connect with others who share your faith and prayer intentions. Join us on Amen!`;
 
     return message;
   }
@@ -266,13 +266,13 @@ Download Amenity and let's pray together!`;
    * Format user message for sharing
    */
   private formatUserMessage(user: any): string {
-    let message = `Connect with ${user.display_name} on Amenity!\n\n`;
+    let message = `Connect with ${user.display_name} on Amen!\n\n`;
     
     if (user.bio) {
       message += `${user.bio}\n\n`;
     }
     
-    message += `Join us on Amenity - a community where faith and support come together.`;
+    message += `Join us on Amen - a community where faith and support come together.`;
 
     return message;
   }

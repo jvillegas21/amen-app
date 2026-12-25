@@ -5,6 +5,8 @@ import { User, Session } from '@supabase/supabase-js';
 import { Profile } from '@/types/database.types';
 import { authService } from '@/services/auth/authService';
 import { profileService } from '@/services/api/profileService';
+import { offlineService } from '@/services/offline/offlineService';
+import { usePrayerStore } from '@/store/prayer/prayerStore';
 
 /**
  * Auth Store Interface
@@ -32,8 +34,15 @@ interface AuthState {
     password: string,
     displayName: string
   ) => Promise<{ needsVerification: boolean }>;
-  /** Always ends the session on this device, even when the server cannot be reached. */
+  /** The last sign-out could not remove the session from this device. */
+  signOutIncomplete: boolean;
+  /**
+   * Signs the app out at once and forgets the user's data, then ends the
+   * session on this device and on the server. Never rejects.
+   */
   signOut: () => Promise<void>;
+  /** The auth client reported that the session on this device ended. */
+  handleSignedOut: () => void;
   resetPassword: (email: string) => Promise<void>;
   verifyEmail: (email: string, token: string) => Promise<void>;
   updateProfile: (updates: Partial<Profile>) => Promise<void>;
@@ -46,6 +55,27 @@ interface AuthState {
 // Only the newest checkAuthStatus call may write to the store. An earlier call
 // that settles late (after a retry, a sign-in or a sign-out) is ignored.
 let latestAuthCheck = 0;
+
+const SIGNED_OUT = {
+  user: null,
+  profile: null,
+  session: null,
+  isAuthenticated: false,
+  isOnboardingComplete: false,
+  profileLoadFailed: false,
+  isLoading: false,
+};
+
+/**
+ * Forgets what the app kept for the user whose session ended: their prayers,
+ * and the actions waiting to sync, which must never be sent under the next
+ * account. The notification store empties itself when the profile changes.
+ */
+const forgetUser = () => {
+  usePrayerStore.getState().reset();
+  // Logs its own failure and never rejects
+  void offlineService.clearOfflineData();
+};
 
 /**
  * Auth Store Implementation
@@ -63,6 +93,7 @@ export const useAuthStore = create<AuthState>()(
       isOnboardingComplete: false,
       profileLoadFailed: false,
       sessionCheckFailed: false,
+      signOutIncomplete: false,
       error: null,
 
       // Sign In
@@ -123,22 +154,23 @@ export const useAuthStore = create<AuthState>()(
       // Sign Out
       signOut: async () => {
         latestAuthCheck++;
-        set({ isLoading: true, error: null });
+        // The app first: the screens change at once, whatever the network does
+        set({ ...SIGNED_OUT, signOutIncomplete: false, error: null });
+        forgetUser();
         try {
           await authService.signOut();
         } catch (error) {
-          // Nothing the user can act on: this device is signed out either way
-          console.error('Sign-out did not finish cleanly:', error);
-        } finally {
-          set({
-            user: null,
-            profile: null,
-            session: null,
-            isAuthenticated: false,
-            isOnboardingComplete: false,
-            isLoading: false,
-          });
+          // The stored session may still be on this device and would sign the
+          // user back in at the next launch. The first screen says so.
+          console.error('Could not remove the session from this device:', error);
+          set({ signOutIncomplete: true });
         }
+      },
+
+      handleSignedOut: () => {
+        latestAuthCheck++;
+        set({ ...SIGNED_OUT, sessionCheckFailed: false });
+        forgetUser();
       },
 
       // Reset Password
@@ -228,6 +260,7 @@ export const useAuthStore = create<AuthState>()(
               isOnboardingComplete: false,
               isLoading: false,
             });
+            forgetUser();
           }
         } catch (error) {
           if (check !== latestAuthCheck) return;
@@ -240,6 +273,10 @@ export const useAuthStore = create<AuthState>()(
             isAuthenticated: false,
             isLoading: false,
           });
+          // Nobody is signed in on screen, so nothing of the user may show. The
+          // session has not ended, though: Retry signs the same user back in,
+          // and what they queued offline is still theirs to send.
+          usePrayerStore.getState().reset();
         }
       },
 

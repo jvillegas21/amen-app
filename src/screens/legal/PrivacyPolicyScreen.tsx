@@ -49,7 +49,7 @@ const PrivacyPolicyScreen: React.FC<MainStackScreenProps<'PrivacyPolicy'>> = ({ 
       
       <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
         {renderSection('1. Introduction', [
-          'Amenity ("we," "our," or "us") is committed to protecting your privacy. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our mobile application.',
+          'Amen ("we," "our," or "us") is committed to protecting your privacy. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our mobile application.',
           'Please read this Privacy Policy carefully. If you do not agree with the terms of this Privacy Policy, please do not access the application.'
         ])}
 
@@ -127,7 +127,7 @@ const PrivacyPolicyScreen: React.FC<MainStackScreenProps<'PrivacyPolicy'>> = ({ 
         {renderSection('12. Contact Us', [
           'If you have any questions about this Privacy Policy, please contact us:',
           'Email: privacy@Amenity.app',
-          'Address: Amenity Privacy Team, 123 Prayer Street, Faith City, FC 12345',
+          'Address: Amen Privacy Team, 123 Prayer Street, Faith City, FC 12345',
           'Phone: 1-800-Amenity'
         ])}
 

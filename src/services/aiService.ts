@@ -1,6 +1,6 @@
 /**
  * AI Service - OpenAI integration for prayer suggestions and Bible study generation
- * Provides AI-powered features for the Amenity app
+ * Provides AI-powered features for the Amen app
  */
 
 export interface PrayerSuggestion {
@@ -425,7 +425,7 @@ Return the JSON directly without wrapping it in code blocks or adding any explan
       return {
         title: 'Finding Peace in Difficult Times',
         scripture: 'Peace I leave with you; my peace I give you. I do not give to you as the world gives. Do not let your hearts be troubled and do not be afraid. - John 14:27',
-        reflection: 'In times of uncertainty and difficulty, Jesus offers us a peace that is fundAmenitytally different from what the world provides. This peace is not dependent on our circumstances, but on His unchanging character and promises. When we feel overwhelmed by life\'s challenges, we can anchor our hearts in this divine peace that surpasses all understanding. Christ\'s peace is not the absence of trouble, but His presence in the midst of our troubles.',
+        reflection: 'In times of uncertainty and difficulty, Jesus offers us a peace that is fundamentally different from what the world provides. This peace is not dependent on our circumstances, but on His unchanging character and promises. When we feel overwhelmed by life\'s challenges, we can anchor our hearts in this divine peace that surpasses all understanding. Christ\'s peace is not the absence of trouble, but His presence in the midst of our troubles.',
         questions: [
           'What does it mean to have peace that is different from the world\'s peace?',
           'How can we practice not letting our hearts be troubled?',

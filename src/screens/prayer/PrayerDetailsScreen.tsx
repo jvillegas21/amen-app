@@ -330,7 +330,17 @@ export default function PrayerDetailsScreen() {
           prayer={{ ...prayer, comment_count: commentCount }}
           expanded
           onPrayPress={() => interact('PRAY')}
-          onCommentPress={() => commentInputRef.current?.focus()}
+          onCommentPress={() => {
+            // There is no comment field for the owner of an anonymous prayer
+            if (ownAnonymous) {
+              showToast({
+                message:
+                  "You can't comment on your own anonymous prayer. A comment would show your name.",
+              });
+            } else {
+              commentInputRef.current?.focus();
+            }
+          }}
           onSharePress={handleShare}
           onSavePress={() => interact('SAVE')}
           isPraying={busy === 'PRAY'}

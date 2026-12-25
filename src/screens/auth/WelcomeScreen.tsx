@@ -4,10 +4,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText, Button } from '@/components/ui';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useAuthStore } from '@/store/auth/authStore';
 import { useThemedStyles, useTokens } from '@/theme/ThemeContext';
 import { transition } from '@/theme/motion';
 import { Tokens } from '@/theme/tokens';
 import { AuthStackScreenProps } from '@/types/navigation.types';
+import FormMessage from './components/FormMessage';
 import { JOURNEY } from './components/journey';
 
 /** The first screen: the name, the idea in three steps, and the two ways in. */
@@ -16,6 +18,7 @@ const WelcomeScreen: React.FC<AuthStackScreenProps<'Welcome'>> = ({ navigation }
   const styles = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
+  const signOutIncomplete = useAuthStore((state) => state.signOutIncomplete);
   // One value per step, so the three arrive in order
   const steps = useRef(JOURNEY.map(() => new Animated.Value(0))).current;
 
@@ -94,6 +97,9 @@ const WelcomeScreen: React.FC<AuthStackScreenProps<'Welcome'>> = ({ navigation }
         </View>
 
         <View style={styles.actions}>
+          {signOutIncomplete && (
+            <FormMessage message="This device could not be signed out completely. Sign in and sign out again to finish." />
+          )}
           <Button label="Get started" onPress={() => navigation.navigate('SignUp')} />
           <Button
             label="I already have an account"

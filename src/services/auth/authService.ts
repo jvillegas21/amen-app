@@ -92,34 +92,44 @@ class AuthService implements IAuthService {
   }
 
   /**
-   * Sign out the current user. The session on this device always ends, even
-   * when the server cannot be reached.
+   * Sign out the current user. The session is removed from this device before
+   * anything is asked of the server, so it ends even when the server cannot be
+   * reached. Rejects only when the session could not be removed.
    */
   async signOut(): Promise<void> {
-    // Order: token first, then the session. The token row is owner-only, so it
-    // can only be cleared while the session still exists. Signing out must not
-    // depend on it, so a failure is only logged.
+    // Kept for the push token below: the client forgets it in the next step
+    const { data: { session } } = await supabase.auth.getSession();
+
+    // `local` removes the stored session first and then asks the server to
+    // revoke it. That request can fail (and is retried) without bringing the
+    // session back, so its error is only logged. A failed removal throws.
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (error) console.error('Could not sign out on the server:', error);
+
+    // The token row is owner-only and the client holds no session any more, so
+    // the request carries the token of the session that just ended. Signing out
+    // must not depend on it, so a failure is only logged.
+    if (!session) return;
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session) {
-        const { error: clearError } = await supabase
-          .from('profile_private')
-          .update({ push_token: null, push_token_updated_at: null })
-          .eq('id', session.user.id);
-        if (clearError) throw clearError;
-      }
+      const { error: clearError } = await supabase
+        .from('profile_private')
+        .update({ push_token: null, push_token_updated_at: null })
+        .eq('id', session.user.id)
+        .setHeader('Authorization', `Bearer ${session.access_token}`);
+      if (clearError) throw clearError;
     } catch (clearError) {
       console.error('Could not clear the push token on sign-out:', clearError);
     }
+  }
 
-    const { error } = await supabase.auth.signOut();
-    if (error) {
-      // The server did not revoke the session. Remove it from this device
-      // anyway; `local` makes no request.
-      console.error('Could not sign out on the server:', error);
-      const { error: localError } = await supabase.auth.signOut({ scope: 'local' });
-      if (localError) throw localError;
-    }
+  /**
+   * Calls back whenever the session on this device ends, including when the
+   * auth client drops it on its own (revoked elsewhere, refresh rejected).
+   */
+  onSignedOut(callback: () => void) {
+    return supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') callback();
+    });
   }
 
   /**

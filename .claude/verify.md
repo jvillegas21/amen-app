@@ -12,16 +12,33 @@ Run each from the project root.
 | `npm run type-check` | TypeScript, 0 errors |
 | `npm run lint` | ESLint, 0 errors (warnings remain) |
 | `npm run test:ci` | Jest with the coverage floor |
-| `npx jest --ci src/__tests__/app/boot.test.tsx` | Launch gate, retry, setup screen, error boundary |
-| `npx jest --ci src/__tests__/theme/contrast.test.ts src/__tests__/theme/reduced-motion.test.tsx` | Text and control-border contrast in both themes; reduced motion |
+| `npx jest --ci src/__tests__/app/boot.test.tsx src/__tests__/auth/signup-onboarding.test.tsx src/__tests__/prayer/feed.test.tsx src/__tests__/prayer/answered-flow.test.tsx src/__tests__/theme/contrast.test.ts src/__tests__/theme/reduced-motion.test.tsx` | The six contract suites, listed below |
 | `npm run check:design` | Migrated code uses the design tokens (see below) |
 | `npm run check:bundle` | iOS and Android bundles build |
-| `npm run check:browser` | The web build boots in Chrome against the mock backend |
+| `npm run check:browser` | The web build boots in Chrome against the mock backend and runs every flow in `scripts/browser/flows/` |
+| `test -s .claude/verify.md` | This file exists |
+
+These nine lines are the verify commands of the contract in
+`.claude/runs/20261225-0449-amen-app-revival/contract.md`.
 
 `npm run test:database` talks to a live Supabase project. It is not part of verification.
 
-The contract in `.claude/runs/20261225-0449-amen-app-revival/contract.md` adds more
-commands (auth and prayer checks) as those units land.
+What the six suites of the fifth command prove:
+
+| Suite | What it proves |
+| --- | --- |
+| `src/__tests__/app/boot.test.tsx` | Launch gate, retry, setup screen, error boundary |
+| `src/__tests__/auth/signup-onboarding.test.tsx` | Sign-up, the emailed code, onboarding, failed auth keeps the form, sign-in, sign-out from onboarding |
+| `src/__tests__/prayer/feed.test.tsx` | The feed: loading, empty, error, end of list, pray, anonymous prayers |
+| `src/__tests__/prayer/answered-flow.test.tsx` | Mark as answered, the celebration, comments, the owner of an anonymous prayer |
+| `src/__tests__/theme/contrast.test.ts` | Text and control-border contrast in both themes |
+| `src/__tests__/theme/reduced-motion.test.tsx` | Reduced motion gives a static celebration |
+
+`npm run test:ci` also runs the suites for what happens when a session ends:
+`src/__tests__/auth/sign-out.test.ts` (nothing of the user stays in the stores or the
+offline queue), `src/__tests__/auth/sign-out-offline.test.ts` (the real auth client with
+a failing network) and `src/__tests__/app/session-wiring.test.tsx` (what `App.tsx`
+wires to the session).
 
 ## Design system
 

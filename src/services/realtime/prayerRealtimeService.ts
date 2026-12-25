@@ -61,7 +61,6 @@ class PrayerRealtimeService {
           filter,
         },
         async (payload) => {
-          console.log('New prayer added:', payload);
           if (onUpdate) {
             // Fetch the full prayer with user data
             const { data: prayer } = await supabase
@@ -90,7 +89,6 @@ class PrayerRealtimeService {
           filter,
         },
         async (payload) => {
-          console.log('Prayer updated:', payload);
           if (onUpdate) {
             // Fetch the updated prayer
             const { data: prayer } = await supabase
@@ -143,9 +141,7 @@ class PrayerRealtimeService {
           table: 'interactions',
           filter: `prayer_id=eq.${prayerId}`,
         },
-        async (payload) => {
-          console.log('Prayer interaction updated:', payload);
-          
+        async () => {
           if (onUpdate) {
             // Get updated interaction counts
             const { count: interactionCount } = await supabase
@@ -205,9 +201,7 @@ class PrayerRealtimeService {
           table: 'comments',
           filter: `prayer_id=eq.${prayerId}`,
         },
-        async (payload) => {
-          console.log('Prayer comment updated:', payload);
-          
+        async () => {
           if (onUpdate) {
             // Get updated comment count
             const { count: commentCount } = await supabase
@@ -249,8 +243,6 @@ class PrayerRealtimeService {
           filter: `user_id=eq.${userId}`,
         },
         async (payload) => {
-          console.log('User prayer updated:', payload);
-          
           // Delete events carry no new row
           if (onUpdate && 'id' in payload.new) {
             // Fetch the full prayer with user data
@@ -305,8 +297,6 @@ class PrayerRealtimeService {
           filter: `group_id=eq.${groupId}`,
         },
         async (payload) => {
-          console.log('Group prayer updated:', payload);
-
           if (onUpdate && 'id' in payload.new) {
             // Fetch the full prayer with user data
             const { data: prayer } = await supabase

@@ -66,6 +66,12 @@ interface PrayerState {
 let latestFeedRequest = 0;
 
 /**
+ * Counts resets. A write that began before a reset belongs to the user who
+ * left: when it settles, it must not touch the list or queue anything.
+ */
+let resets = 0;
+
+/**
  * Prayer Store Implementation
  */
 export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
@@ -156,14 +162,16 @@ export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
 
   // Create Prayer
   createPrayer: async (prayerData: any) => {
+    const startedAt = resets;
     set({ isLoading: true, error: null });
-    
+
     try {
       const isOnline = await offlineService.isOnline();
-      
+
       if (isOnline) {
         // Online: Create prayer directly
         const newPrayer = await prayerService.createPrayer(prayerData);
+        if (startedAt !== resets) return newPrayer;
         // A new prayer is not answered, and Discover lists public prayers only
         const { loadedFeed } = get();
         const belongs =
@@ -201,6 +209,9 @@ export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
           comment_count: 0,
         };
 
+        // Queued now, it would be sent under the next account
+        if (startedAt !== resets) return tempPrayer;
+
         // Store offline and queue for sync
         await offlineService.storePrayerOffline(tempPrayer);
         await offlineService.queueAction({
@@ -216,6 +227,7 @@ export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
         return tempPrayer;
       }
     } catch (error) {
+      if (startedAt !== resets) throw error;
       set({
         error: error instanceof Error ? error.message : 'Failed to create prayer',
         isLoading: false,
@@ -297,6 +309,7 @@ export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
 
   // Optimistic Delete - Remove from UI immediately, API call in background
   deletePrayerOptimistic: async (prayerId: string) => {
+    const startedAt = resets;
     // Store original prayers for rollback
     const originalPrayers = [...get().prayers];
     const prayerToDelete = originalPrayers.find((p: Prayer) => p.id === prayerId);
@@ -317,6 +330,7 @@ export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
       await prayerService.deletePrayer(prayerId);
       // Success - prayer stays deleted
     } catch (error) {
+      if (startedAt !== resets) throw error;
       // ROLLBACK: Restore prayer on failure
       set({
         prayers: originalPrayers,
@@ -328,6 +342,7 @@ export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
 
   // Interact with Prayer
   interactWithPrayer: async (prayerId: string, type: 'PRAY' | 'LIKE' | 'SHARE' | 'SAVE') => {
+    const startedAt = resets;
     const originalPrayers = [...get().prayers];
 
     try {
@@ -407,7 +422,9 @@ export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
       });
 
       const isOnline = await offlineService.isOnline();
-      
+      // Sent or queued now, it would count for the next account
+      if (startedAt !== resets) return;
+
       if (isOnline) {
         // Online: Make API call
         await prayerService.interactWithPrayer(prayerId, { type });
@@ -424,6 +441,7 @@ export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
       }
       
     } catch (error) {
+      if (startedAt !== resets) throw error;
       // Rollback on error
       set({ prayers: originalPrayers });
       set({
@@ -455,8 +473,9 @@ export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
       throw error;
     }
 
-    // A comment carries its author's name, which would unmask an anonymous prayer
-    if (!testimony || isAnonymousPrayer(saved)) return { testimonyFailed: false };
+    // A comment carries its author's name, which would unmask an anonymous
+    // prayer. A save that returned no prayer cannot show it is a named one.
+    if (!testimony || !saved || isAnonymousPrayer(saved)) return { testimonyFailed: false };
     try {
       const comment = await commentService.createComment({ prayer_id: prayerId, text: testimony });
       return { testimony: comment, testimonyFailed: false };
@@ -466,8 +485,9 @@ export const usePrayerStore = create<PrayerState>((set: any, get: any) => ({
   },
 
   reset: () => {
-    // A feed still loading belongs to the user who is leaving
+    // A feed still loading, or a write still running, belongs to the user who is leaving
     latestFeedRequest++;
+    resets++;
     get().unsubscribeFromRealtime();
     set({
       prayers: [],
