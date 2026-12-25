@@ -4,6 +4,7 @@
  * the signed-in app behind the gate are replaced.
  */
 import React, { ReactNode } from 'react';
+import { StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ToastProvider } from '@/components/ui';
 import { supabase } from '@/config/supabase';
@@ -105,7 +106,28 @@ const finishOnboarding = async () => {
   press('Not now');
 };
 
+// The clock the app sees. It keeps running, and the tests can move it forward.
+const realNow = Date.now.bind(Date);
+let clockOffset = 0;
+const advanceClock = (seconds: number) => {
+  clockOffset += seconds * 1000;
+};
+beforeAll(() => {
+  jest.spyOn(Date, 'now').mockImplementation(() => realNow() + clockOffset);
+});
+afterAll(() => {
+  jest.restoreAllMocks();
+});
+
+const rateLimited = () =>
+  Object.assign(new Error('For security purposes, you can only request this after 60 seconds.'), {
+    code: 'over_email_send_rate_limit',
+  });
+const networkError = () => new Error('Network request failed');
+
 beforeEach(() => {
+  // Long enough for every wait a previous test started to be over
+  advanceClock(3600);
   db = { profile: null, profileError: null, writes: [] };
   Object.values(auth).forEach((mock) => mock.mockReset());
   from.mockReset();
@@ -177,17 +199,71 @@ describe('Sign-up', () => {
     expect(auth.verifyOtp).not.toHaveBeenCalled();
   });
 
+  // Whether an address has an account here says something about a person's
+  // faith, so a taken address must look exactly like a new one.
+  describe('with an email that already has an account', () => {
+    const NEUTRAL = /If ana@example\.com can be used for a new account, we sent it a 6-digit code/;
+
+    it('shows the neutral message for a new address', async () => {
+      auth.signUp.mockResolvedValue({ data: { user, session: null }, error: null });
+      renderApp();
+      await screen.findByText('Amen');
+
+      await fillSignUp();
+
+      expect(await screen.findByText('Check your email')).toBeTruthy();
+      expect(screen.getByText(NEUTRAL)).toBeTruthy();
+    });
+
+    it.each([
+      [
+        'the made-up user Supabase answers with',
+        { data: { user: { ...user, id: 'made-up', identities: [] }, session: null }, error: null },
+      ],
+      [
+        'an "already registered" error',
+        {
+          data: { user: null, session: null },
+          error: Object.assign(new Error('User already registered'), { code: 'user_already_exists' }),
+        },
+      ],
+      [
+        'an "email exists" error',
+        {
+          data: { user: null, session: null },
+          error: Object.assign(new Error('Email already in use'), { code: 'email_exists' }),
+        },
+      ],
+      [
+        'an email rate limit, which only a known address can hit',
+        { data: { user: null, session: null }, error: rateLimited() },
+      ],
+    ])('goes to the code screen with the same message for %s', async (_name, answer) => {
+      auth.signUp.mockResolvedValue(answer);
+      renderApp();
+      await screen.findByText('Amen');
+
+      await fillSignUp();
+
+      expect(await screen.findByText('Check your email')).toBeTruthy();
+      expect(screen.getByText(NEUTRAL)).toBeTruthy();
+      expect(screen.queryByText(/already|exists|registered|sign in instead|too many/i)).toBeNull();
+      expect(useAuthStore.getState().user).toBeNull();
+      expect(useAuthStore.getState().error).toBeNull();
+    });
+  });
+
   it('keeps the form, the typed values and an inline error when sign-up fails', async () => {
     auth.signUp.mockResolvedValue({
       data: { user: null, session: null },
-      error: Object.assign(new Error('User already registered'), { code: 'user_already_exists' }),
+      error: Object.assign(new Error('Password is too weak'), { code: 'weak_password' }),
     });
     renderApp();
     await screen.findByText('Amen');
 
     await fillSignUp();
 
-    expect(await screen.findByText(/already exists/)).toBeTruthy();
+    expect(await screen.findByText(/Choose a stronger password/)).toBeTruthy();
     expect(screen.getByText('Create your account')).toBeTruthy();
     expect(screen.getByLabelText('Name').props.value).toBe('Ana Lima');
     expect(screen.getByLabelText('Email').props.value).toBe('ana@example.com');
@@ -252,11 +328,88 @@ describe('Email confirmation', () => {
     await fillSignUp();
     await screen.findByText('Check your email');
 
-    press('Send a new code');
+    // A code was sent a moment ago, so the wait has already started
+    expect(screen.getByRole('button', { name: /Send a new code in \d+ s/ })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Send a new code' })).toBeNull();
+
+    advanceClock(61);
+    fireEvent.press(await screen.findByRole('button', { name: 'Send a new code' }, { timeout: 3000 }));
 
     await waitFor(() =>
       expect(auth.resend).toHaveBeenCalledWith({ type: 'signup', email: 'ana@example.com' })
     );
+    expect(await screen.findByText(/If ana@example\.com can be used, a new code is on its way/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Send a new code in \d+ s/ })).toBeDisabled();
+  });
+
+  it('keeps the wait for a new code when the screen is opened again', async () => {
+    auth.signUp.mockResolvedValue({ data: { user, session: null }, error: null });
+    auth.signInWithPassword.mockResolvedValue({
+      data: { user: null, session: null },
+      error: Object.assign(new Error('Email not confirmed'), { code: 'email_not_confirmed' }),
+    });
+    const first = renderApp();
+    await screen.findByText('Amen');
+    await fillSignUp();
+    await screen.findByText('Check your email');
+    first.unmount();
+
+    renderApp();
+    await screen.findByText('Amen');
+    press('I already have an account');
+    await screen.findByText('Welcome back');
+    type('Email', 'ana@example.com');
+    type('Password', 'correct horse');
+    press('Sign in');
+    fireEvent.press(await screen.findByRole('button', { name: 'Enter confirmation code' }));
+    await screen.findByText('Check your email');
+
+    expect(screen.getByRole('button', { name: /Send a new code in \d+ s/ })).toBeDisabled();
+    expect(auth.resend).not.toHaveBeenCalled();
+  });
+
+  it('does not make a user wait who was sent no code', async () => {
+    auth.signInWithPassword.mockResolvedValue({
+      data: { user: null, session: null },
+      error: Object.assign(new Error('Email not confirmed'), { code: 'email_not_confirmed' }),
+    });
+    renderApp();
+    await screen.findByText('Amen');
+    press('I already have an account');
+    await screen.findByText('Welcome back');
+    type('Email', 'ana@example.com');
+    type('Password', 'correct horse');
+    press('Sign in');
+    fireEvent.press(await screen.findByRole('button', { name: 'Enter confirmation code' }));
+    await screen.findByText('Check your email');
+
+    expect(screen.getByRole('button', { name: 'Send a new code' })).not.toBeDisabled();
+  });
+
+  it('answers a rate-limited resend like any other', async () => {
+    auth.resend.mockResolvedValue({ data: {}, error: rateLimited() });
+
+    await expect(authService.resendVerification('ana@example.com')).resolves.toBeUndefined();
+  });
+});
+
+describe('Password reset', () => {
+  it('answers a rate-limited request like any other', async () => {
+    auth.resetPasswordForEmail.mockResolvedValue({ data: {}, error: rateLimited() });
+    renderApp();
+    await screen.findByText('Amen');
+    press('I already have an account');
+    await screen.findByText('Welcome back');
+    press('Forgot password?');
+    await screen.findByText('Reset your password');
+    // The sign-in screen below also has an Email field; the top one comes last
+    const emails = screen.getAllByLabelText('Email');
+    fireEvent.changeText(emails[emails.length - 1], 'ana@example.com');
+
+    press('Send reset link');
+
+    expect(await screen.findByText(/If an account exists for/)).toBeTruthy();
+    expect(screen.queryByText(/too many/i)).toBeNull();
   });
 });
 
@@ -351,6 +504,22 @@ describe('Launch', () => {
     expect(screen.queryByText('Home feed')).toBeNull();
   });
 
+  it('lets someone on the wrong account sign out from the first onboarding step', async () => {
+    db.profile = { ...onboardedProfile, onboarding_completed: false };
+    auth.getSession.mockResolvedValue({ data: { session }, error: null });
+    renderApp();
+    await screen.findByText('How Amen works');
+
+    expect(screen.getByText(/Signed in as ana@example\.com/)).toBeTruthy();
+    const signOut = screen.getByRole('button', { name: 'Sign out' });
+    expect(StyleSheet.flatten(signOut.props.style).minHeight).toBeGreaterThanOrEqual(44);
+    fireEvent.press(signOut);
+
+    expect(await screen.findByRole('button', { name: 'Get started' })).toBeTruthy();
+    expect(screen.queryByText('How Amen works')).toBeNull();
+    expect(auth.signOut).toHaveBeenCalled();
+  });
+
   it('offers Retry, not Welcome, when the stored session cannot be read', async () => {
     auth.getSession.mockResolvedValueOnce({
       data: { session: null },
@@ -441,5 +610,51 @@ describe('Sign-out', () => {
     await authService.signOut();
 
     expect(auth.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends the session on this device when the server cannot be reached', async () => {
+    auth.getSession.mockResolvedValue({ data: { session }, error: null });
+    auth.signOut.mockImplementation(async (options?: { scope: string }) =>
+      options?.scope === 'local' ? { error: null } : { error: networkError() }
+    );
+
+    await authService.signOut();
+
+    // The token is cleared first, while the session that may write it still exists
+    expect(db.writes.map((write) => write.table)).toEqual(['profile_private']);
+    expect(auth.signOut.mock.calls).toEqual([[], [{ scope: 'local' }]]);
+  });
+
+  it('clears the signed-in state even when nothing could be reached or removed', async () => {
+    auth.getSession.mockResolvedValue({ data: { session }, error: null });
+    from.mockImplementation(() => {
+      throw networkError();
+    });
+    auth.signOut.mockResolvedValue({ error: networkError() });
+    useAuthStore.setState({
+      isAuthenticated: true,
+      isOnboardingComplete: true,
+      user: user as never,
+      session: session as never,
+      profile: onboardedProfile as never,
+    });
+
+    await expect(useAuthStore.getState().signOut()).resolves.toBeUndefined();
+
+    expect(useAuthStore.getState()).toMatchObject({
+      isAuthenticated: false,
+      isOnboardingComplete: false,
+      isLoading: false,
+      user: null,
+      session: null,
+      profile: null,
+    });
+  });
+
+  it('offers no Google or Apple sign-in', () => {
+    expect(useAuthStore.getState()).not.toHaveProperty('signInWithGoogle');
+    expect(useAuthStore.getState()).not.toHaveProperty('signInWithApple');
+    expect(authService).not.toHaveProperty('signInWithGoogle');
+    expect(authService).not.toHaveProperty('signInWithApple');
   });
 });

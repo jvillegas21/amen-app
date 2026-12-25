@@ -50,6 +50,8 @@ module.exports = {
     await button('Create account').click();
 
     await page.getByText('Check your email').waitFor();
+    // The same words whether or not the address already has an account
+    await page.getByText(/can be used for a new account/).waitFor();
     await field('6-digit code').fill('000000');
     await button('Confirm email').click();
     await page.getByText(/wrong or has expired/).waitFor();

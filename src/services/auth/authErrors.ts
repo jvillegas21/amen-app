@@ -12,11 +12,8 @@ export class AuthFlowError extends Error {
 const MESSAGES: Record<string, string> = {
   invalid_credentials: 'That email and password do not match. Check them and try again.',
   email_not_confirmed: 'Confirm your email before you sign in. Enter the code we sent you.',
-  user_already_exists: 'An account with this email already exists. Sign in instead.',
-  email_exists: 'An account with this email already exists. Sign in instead.',
   weak_password: 'Choose a stronger password with at least 8 characters.',
   otp_expired: 'That code is wrong or has expired. Check it, or send a new code.',
-  over_email_send_rate_limit: 'Too many emails requested. Wait a minute, then try again.',
   over_request_rate_limit: 'Too many attempts. Wait a minute, then try again.',
   profile_load_failed:
     'You are signed in, but we could not load your profile. Check your connection and try again.',
@@ -28,6 +25,14 @@ export const authErrorCode = (error: unknown): string | undefined =>
   typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
     ? error.code
     : undefined;
+
+// Answers to "send this address an email" that only an address with an account
+// can get. Having an account here says something about a person's faith, so
+// these are never shown: the request is answered as if the email went out.
+const REVEALS_ACCOUNT = ['user_already_exists', 'email_exists', 'over_email_send_rate_limit'];
+
+export const revealsAccount = (error: unknown): boolean =>
+  REVEALS_ACCOUNT.includes(authErrorCode(error) ?? '');
 
 /** What to show the user for a failed auth request: the cause and what to do next. */
 export const authErrorMessage = (error: unknown, fallback: string): string => {

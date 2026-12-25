@@ -14,6 +14,9 @@ const OnboardingScreen: React.FC<AuthStackScreenProps<'Onboarding'>> = ({ naviga
   const t = useTokens();
   const styles = useThemedStyles(makeStyles);
   const firstName = useAuthStore((state) => state.profile?.display_name.trim().split(/\s+/)[0]);
+  const email = useAuthStore((state) => state.user?.email);
+  const signOut = useAuthStore((state) => state.signOut);
+  const signingOut = useAuthStore((state) => state.isLoading);
 
   return (
     <AuthScreen
@@ -41,6 +44,12 @@ const OnboardingScreen: React.FC<AuthStackScreenProps<'Onboarding'>> = ({ naviga
       </View>
 
       <Button label="Continue" onPress={() => navigation.navigate('ProfileSetup')} />
+
+      {/* The way out for someone who signed in to the wrong account */}
+      <AppText variant="caption" color="textSecondary" align="center" style={styles.account}>
+        {email ? `Signed in as ${email}.` : 'Signed in.'} Not your account?
+      </AppText>
+      <Button label="Sign out" variant="ghost" onPress={signOut} loading={signingOut} />
     </AuthScreen>
   );
 };
@@ -79,6 +88,9 @@ const makeStyles = (t: Tokens) =>
     },
     detail: {
       marginTop: t.space[1],
+    },
+    account: {
+      marginTop: t.space[4],
     },
   });
 

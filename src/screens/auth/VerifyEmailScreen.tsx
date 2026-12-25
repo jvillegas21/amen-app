@@ -3,6 +3,7 @@ import { StyleSheet } from 'react-native';
 import { AppText, Button, Input } from '@/components/ui';
 import { authErrorMessage } from '@/services/auth/authErrors';
 import { authService } from '@/services/auth/authService';
+import { resendWaitLeft } from '@/services/auth/resendWait';
 import { useAuthStore } from '@/store/auth/authStore';
 import { useThemedStyles } from '@/theme/ThemeContext';
 import { Tokens } from '@/theme/tokens';
@@ -11,8 +12,6 @@ import AuthScreen from './components/AuthScreen';
 import FormMessage from './components/FormMessage';
 
 const CODE_LENGTH = 6;
-/** Seconds before another email can be requested. */
-const RESEND_WAIT = 60;
 
 /** Confirm a new account with the code from the sign-up email. */
 const VerifyEmailScreen: React.FC<AuthStackScreenProps<'VerifyEmail'>> = ({ navigation, route }) => {
@@ -25,13 +24,15 @@ const VerifyEmailScreen: React.FC<AuthStackScreenProps<'VerifyEmail'>> = ({ navi
   const [message, setMessage] = useState<{ text: string; tone: 'error' | 'success' } | null>(null);
   const [sending, setSending] = useState(false);
   const [resending, setResending] = useState(false);
-  const [wait, setWait] = useState(0);
+  // Counted from when the last code was requested, not from when this screen opened
+  const [wait, setWait] = useState(() => resendWaitLeft(email));
+  const waiting = wait > 0;
 
   useEffect(() => {
-    if (wait === 0) return;
-    const timer = setTimeout(() => setWait(wait - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [wait]);
+    if (!waiting) return;
+    const timer = setInterval(() => setWait(resendWaitLeft(email)), 1000);
+    return () => clearInterval(timer);
+  }, [waiting, email]);
 
   const submit = async () => {
     if (sending) return;
@@ -63,8 +64,8 @@ const VerifyEmailScreen: React.FC<AuthStackScreenProps<'VerifyEmail'>> = ({ navi
     setResending(true);
     try {
       await authService.resendVerification(email);
-      setWait(RESEND_WAIT);
-      setMessage({ text: `A new code is on its way to ${email}.`, tone: 'success' });
+      setWait(resendWaitLeft(email));
+      setMessage({ text: `If ${email} can be used, a new code is on its way.`, tone: 'success' });
     } catch (error) {
       setMessage({
         text: authErrorMessage(error, 'We could not send a new code. Try again.'),
@@ -80,8 +81,8 @@ const VerifyEmailScreen: React.FC<AuthStackScreenProps<'VerifyEmail'>> = ({ navi
       title="Check your email"
       subtitle={
         <>
-          We sent a {CODE_LENGTH}-digit code to <AppText variant="bodyStrong">{email}</AppText>.
-          Enter it here to finish creating your account.
+          If <AppText variant="bodyStrong">{email}</AppText> can be used for a new account, we sent
+          it a {CODE_LENGTH}-digit code. Enter it here to finish creating your account.
         </>
       }
       onBack={navigation.goBack}
@@ -108,11 +109,11 @@ const VerifyEmailScreen: React.FC<AuthStackScreenProps<'VerifyEmail'>> = ({ navi
 
       <Button label="Confirm email" onPress={submit} loading={sending} />
       <Button
-        label={wait > 0 ? `Send a new code in ${wait} s` : 'Send a new code'}
+        label={waiting ? `Send a new code in ${wait} s` : 'Send a new code'}
         variant="ghost"
         onPress={resend}
         loading={resending}
-        disabled={wait > 0}
+        disabled={waiting}
         style={styles.other}
       />
       <Button
