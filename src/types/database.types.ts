@@ -218,8 +218,9 @@ export interface Profile {
   avatar_url?: string;
   bio?: string;
   location_city?: string;
-  location_lat?: number;
-  location_lon?: number;
+  // null once the user turns location sharing off
+  location_lat?: number | null;
+  location_lon?: number | null;
   location_granularity: 'hidden' | 'city' | 'precise';
   onboarding_completed: boolean;
   email_notifications: boolean;

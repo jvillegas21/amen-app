@@ -1,447 +1,417 @@
-import React, { useRef, useCallback } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Image,
-  Animated,
-  Pressable,
-} from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Prayer } from '@/types/database.types';
-import { formatDistanceToNow } from 'date-fns';
-import { useTheme } from '@/theme/ThemeContext';
 import * as Haptics from 'expo-haptics';
+import { formatDistanceToNow } from 'date-fns';
+import { AppText, Avatar, IconButton } from '@/components/ui';
+import { PRAYER_CATEGORIES } from '@/constants/prayerCategories';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useThemedStyles, useTokens } from '@/theme/ThemeContext';
+import { transition } from '@/theme/motion';
+import { Tokens } from '@/theme/tokens';
+import { Prayer } from '@/types/database.types';
 
-interface PrayerCardProps {
+export interface PrayerCardProps {
   prayer: Prayer;
-  onPress: () => void;
-  onPrayPress: () => void;
-  onCommentPress: () => void;
-  onSharePress: () => void;
-  onSavePress?: () => void;
-  isSaved?: boolean;
+  /** Opens the prayer. Leave out on the prayer's own screen. */
+  onPress?: (prayer: Prayer) => void;
+  onPrayPress: (prayer: Prayer) => void;
+  onCommentPress: (prayer: Prayer) => void;
+  onSharePress: (prayer: Prayer) => void;
+  onSavePress?: (prayer: Prayer) => void;
+  /** Shows the "More options" button. */
+  onMorePress?: (prayer: Prayer) => void;
+  /** Shows the whole prayer and its pictures instead of the first lines. */
+  expanded?: boolean;
   isPraying?: boolean;
   isSharing?: boolean;
   isSaving?: boolean;
-  onReportPress?: () => void;
-  onBlockUserPress?: () => void;
 }
 
+const AUDIENCE: Record<
+  Exclude<Prayer['privacy_level'], 'public'>,
+  { label: string; icon: keyof typeof Ionicons.glyphMap }
+> = {
+  friends: { label: 'Friends', icon: 'people-outline' },
+  groups: { label: 'Group', icon: 'people-circle-outline' },
+  private: { label: 'Only me', icon: 'lock-closed-outline' },
+};
+
 /**
- * Prayer Card Component
- * Implements Single Responsibility: Only displays prayer information
- * Optimized with React.memo to prevent unnecessary re-renders
+ * Anything not explicitly public by name is treated as anonymous, so a row
+ * that arrives without the flag never shows its author.
  */
-const PrayerCard: React.FC<PrayerCardProps> = React.memo((
-  { prayer, onPress, onPrayPress, onCommentPress, onSharePress, onSavePress, isSaved, isPraying, isSharing, isSaving }: PrayerCardProps
-) => {
-  const { theme } = useTheme();
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-  const opacityAnim = useRef(new Animated.Value(1)).current;
+export const isAnonymousPrayer = (prayer: Prayer): boolean => prayer.is_anonymous !== false;
 
+/** The name to show for a prayer's author. Never a real name for an anonymous prayer. */
+export const prayerAuthorName = (prayer: Prayer): string =>
+  isAnonymousPrayer(prayer) ? 'Anonymous' : prayer.user?.display_name || 'Someone';
+
+const tagLabel = (tag: string): string =>
+  PRAYER_CATEGORIES.find((category) => category.id === tag)?.name ?? `#${tag}`;
+
+/**
+ * A prayer: who asked, the words in serif, and the three things you can do
+ * with it. An answered prayer carries a gold band.
+ */
+const PrayerCard: React.FC<PrayerCardProps> = ({
+  prayer,
+  onPress,
+  onPrayPress,
+  onCommentPress,
+  onSharePress,
+  onSavePress,
+  onMorePress,
+  expanded = false,
+  isPraying = false,
+  isSharing = false,
+  isSaving = false,
+}) => {
+  const t = useTokens();
+  const styles = useThemedStyles(makeStyles);
+  const reduceMotion = useReducedMotion();
+
+  const anonymous = isAnonymousPrayer(prayer);
+  const authorName = prayerAuthorName(prayer);
   const timeAgo = formatDistanceToNow(new Date(prayer.created_at), { addSuffix: true });
-  const isAnonymous = prayer.is_anonymous;
-  const displayName = isAnonymous ? 'Anonymous' : prayer.user?.display_name || 'User';
-  const avatarUrl = isAnonymous ? null : prayer.user?.avatar_url;
+  const audience = prayer.privacy_level === 'public' ? null : AUDIENCE[prayer.privacy_level];
+  const city = prayer.location_granularity !== 'hidden' ? prayer.location_city : undefined;
+  const isAnswered = prayer.status === 'answered';
+  const isPrayed = prayer.user_interactions?.isPrayed ?? prayer.user_interaction?.type === 'PRAY';
+  const isSaved = prayer.user_interactions?.isSaved ?? false;
+  const prayCount = prayer.pray_count ?? 0;
+  const commentCount = prayer.comment_count ?? 0;
+  const pictures = expanded ? prayer.images ?? [] : [];
+  const headerButtons = (onSavePress ? 1 : 0) + (onMorePress ? 1 : 0);
 
+  // The heart swells once when you pray
+  const heartScale = useRef(new Animated.Value(1)).current;
+  const wasPrayed = useRef(isPrayed);
+  useEffect(() => {
+    const justPrayed = isPrayed && !wasPrayed.current;
+    wasPrayed.current = isPrayed;
+    if (!justPrayed || reduceMotion) return undefined;
 
-  const handlePressIn = useCallback(() => {
-    Animated.parallel([
-      Animated.spring(scaleAnim, {
-        toValue: 0.96,
-        useNativeDriver: true,
-        tension: 200,
-        friction: 10,
-      }),
-      Animated.timing(opacityAnim, {
-        toValue: 0.8,
-        useNativeDriver: true,
-        duration: 100, // Reduced from 200ms for instant feel
-      }),
-    ]).start();
-  }, [scaleAnim, opacityAnim]);
+    const swell = Animated.sequence([
+      transition(heartScale, 1.3, t.motion.fast, false),
+      transition(heartScale, 1, t.motion.base, false, t.motion.easing.exit),
+    ]);
+    swell.start();
+    return () => swell.stop();
+  }, [isPrayed, reduceMotion, heartScale, t]);
 
-  const handlePressOut = useCallback(() => {
-    Animated.parallel([
-      Animated.spring(scaleAnim, {
-        toValue: 1,
-        useNativeDriver: true,
-        tension: 120,
-        friction: 14,
-      }),
-      Animated.timing(opacityAnim, {
-        toValue: 1,
-        useNativeDriver: true,
-        duration: 150, // Reduced from 300ms for quicker response
-      }),
-    ]).start();
-  }, [scaleAnim, opacityAnim]);
+  const handlePray = () => {
+    // Haptics are missing on some devices and on web; praying must still work
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+    onPrayPress(prayer);
+  };
 
-  const handlePress = useCallback(async () => {
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    onPress();
-  }, [onPress]);
-
-  const handleActionPress = useCallback((action: () => void) => {
-    // Remove async haptic feedback delay for instant action response
-    action();
-    // Trigger haptic feedback after action for better responsiveness
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  }, []);
-
-  const styles = createStyles(theme);
-
-  return (
-    <Animated.View
-      style={[
-        {
-          transform: [{ scale: scaleAnim }],
-          opacity: opacityAnim,
-        },
-        styles.animatedContainer,
-      ]}
-    >
-      <Pressable
-          style={styles.container}
-          onPress={handlePress}
-          onPressIn={handlePressIn}
-          onPressOut={handlePressOut}
-          accessibilityRole="button"
-          accessibilityLabel={`Prayer by ${displayName}, ${timeAgo}. ${prayer.text}`}
-          accessibilityHint="Double tap to view prayer details"
-          accessibilityState={{
-            selected: prayer.user_interaction?.type === 'PRAY'
-          }}
-        >
-      <View style={styles.header}>
-        <View style={styles.userInfo}>
-          {avatarUrl ? (
-            <Image source={{ uri: avatarUrl }} style={styles.avatar} />
-          ) : (
-            <View style={[styles.avatar, styles.avatarPlaceholder]}>
-              <Ionicons
-                name={isAnonymous ? 'person-outline' : 'person'}
-                size={20}
-                color={theme.colors.neutral[400]}
-              />
-            </View>
-          )}
-          <View style={styles.userDetails}>
-            <Text style={styles.userName}>{displayName}</Text>
-            <View style={styles.metaInfo}>
-              <Text style={styles.timeText}>{timeAgo}</Text>
-              {prayer.location_city && prayer.location_granularity !== 'hidden' && (
-                <>
-                  <Text style={styles.separator}>•</Text>
-                  <View style={styles.locationContainer}>
-                    <Ionicons name="location-outline" size={12} color={theme.colors.neutral[400]} />
-                    <Text style={styles.locationText} numberOfLines={1} ellipsizeMode="tail">
-                      {prayer.location_city}
-                    </Text>
-                  </View>
-                </>
-              )}
-            </View>
+  const body = (
+    <>
+      <View style={[styles.header, { paddingRight: headerButtons * t.minTouch }]}>
+        <Avatar
+          uri={anonymous ? null : prayer.user?.avatar_url}
+          name={anonymous ? null : prayer.user?.display_name}
+        />
+        <View style={styles.headerText}>
+          <AppText variant="labelStrong" numberOfLines={1}>
+            {authorName}
+          </AppText>
+          <View style={styles.meta}>
+            <AppText variant="caption" color="textTertiary">
+              {timeAgo}
+            </AppText>
+            {!!city && (
+              <View style={styles.metaItem}>
+                <Ionicons name="location-outline" size={t.icon.sm} color={t.color.textTertiary} />
+                <AppText variant="caption" color="textTertiary" numberOfLines={1}>
+                  {city}
+                </AppText>
+              </View>
+            )}
+            {audience && (
+              <View style={styles.metaItem}>
+                <Ionicons name={audience.icon} size={t.icon.sm} color={t.color.textTertiary} />
+                <AppText variant="caption" color="textTertiary">
+                  {audience.label}
+                </AppText>
+              </View>
+            )}
           </View>
-        </View>
-        <View style={styles.headerRight}>
-          {prayer.privacy_level !== 'public' && (
-            <View style={styles.privacyBadge}>
-              <Ionicons
-                name={
-                  prayer.privacy_level === 'private'
-                    ? 'lock-closed-outline'
-                    : prayer.privacy_level === 'friends'
-                    ? 'people-outline'
-                    : 'people-circle-outline'
-                }
-                size={12}
-                color={theme.colors.text.secondary}
-              />
-            </View>
-          )}
-          {onSavePress && (
-            <Pressable
-              style={styles.saveButton}
-              onPress={() => handleActionPress(onSavePress)}
-              disabled={isSaving}
-              accessibilityRole="button"
-              accessibilityLabel={`${isSaved ? 'Remove from saved prayers' : 'Save prayer'}`}
-              accessibilityHint={`Double tap to ${isSaved ? 'remove from' : 'add to'} your saved prayers`}
-              accessibilityState={{ selected: isSaved, disabled: isSaving }}
-            >
-              <Ionicons
-                name={prayer.user_interactions?.isSaved ? "bookmark" : "bookmark-outline"}
-                size={20}
-                color={prayer.user_interactions?.isSaved ? '#007AFF' : theme.colors.text.secondary}
-              />
-            </Pressable>
-          )}
         </View>
       </View>
 
-      <View style={styles.content}>
-        <Text style={styles.prayerText} numberOfLines={4}>
-          {prayer.text}
-        </Text>
+      <AppText variant="prayer" numberOfLines={expanded ? undefined : 6} style={styles.text}>
+        {prayer.text}
+      </AppText>
 
-        {prayer.tags && prayer.tags.length > 0 && (
-          <View style={styles.tagsContainer}>
-            {prayer.tags.slice(0, 3).map((tag: string, index: number) => (
-              <View key={index} style={styles.tag}>
-                <Text style={styles.tagText}>#{tag}</Text>
-              </View>
-            ))}
+      {!!prayer.tags?.length && (
+        <View style={styles.tags}>
+          {prayer.tags.slice(0, 3).map((tag) => (
+            <View key={tag} style={styles.tag}>
+              <AppText variant="captionStrong" color="primary">
+                {tagLabel(tag)}
+              </AppText>
+            </View>
+          ))}
+        </View>
+      )}
+    </>
+  );
+
+  return (
+    <View style={[styles.card, isAnswered && styles.cardAnswered]}>
+      {isAnswered && (
+        <View style={styles.answeredBand} testID="answered-mark">
+          <Ionicons name="checkmark-circle" size={t.icon.md} color={t.color.goldText} />
+          <AppText variant="labelStrong" color="goldText">
+            Answered prayer
+          </AppText>
+        </View>
+      )}
+
+      <View>
+        {onPress ? (
+          <Pressable
+            onPress={() => onPress(prayer)}
+            accessibilityRole="button"
+            accessibilityLabel={`Prayer by ${authorName}, ${timeAgo}. ${prayer.text}`}
+            accessibilityHint="Opens the prayer and its comments"
+            style={({ pressed }) => [styles.body, pressed && styles.pressed]}
+          >
+            {body}
+          </Pressable>
+        ) : (
+          <View style={styles.body}>{body}</View>
+        )}
+
+        {/* Beside the body, not inside it: a button inside a button has no name of its own */}
+        {headerButtons > 0 && (
+          <View style={styles.headerButtons}>
+            {onSavePress && (
+              <IconButton
+                icon={isSaved ? 'bookmark' : 'bookmark-outline'}
+                color={isSaved ? 'primary' : 'textSecondary'}
+                accessibilityLabel={isSaved ? 'Remove from saved prayers' : 'Save prayer'}
+                accessibilityState={{ selected: isSaved }}
+                disabled={isSaving}
+                onPress={() => onSavePress(prayer)}
+              />
+            )}
+            {onMorePress && (
+              <IconButton
+                icon="ellipsis-horizontal"
+                color="textSecondary"
+                accessibilityLabel="More options"
+                onPress={() => onMorePress(prayer)}
+              />
+            )}
           </View>
         )}
       </View>
+
+      {pictures.length > 0 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.pictures}
+        >
+          {pictures.map((uri, index) => (
+            <Image
+              key={uri}
+              source={{ uri }}
+              accessibilityLabel={`Photo ${index + 1} of ${pictures.length}`}
+              style={styles.picture}
+            />
+          ))}
+        </ScrollView>
+      )}
 
       <View style={styles.actions}>
         <Pressable
-          style={styles.actionButton}
-          onPress={() => handleActionPress(onPrayPress)}
+          onPress={handlePray}
           disabled={isPraying}
           accessibilityRole="button"
-          accessibilityLabel={`${prayer.user_interaction?.type === 'PRAY' ? 'Remove prayer' : 'Pray for this'}`}
-          accessibilityHint={`Double tap to ${prayer.user_interaction?.type === 'PRAY' ? 'remove your prayer' : 'add your prayer'}`}
-          accessibilityState={{ selected: prayer.user_interaction?.type === 'PRAY', disabled: isPraying }}
+          accessibilityLabel={isPrayed ? 'You prayed for this' : 'Pray for this'}
+          accessibilityHint={isPrayed ? 'Removes your prayer' : 'Lets them know you prayed'}
+          accessibilityValue={{ text: `${prayCount} prayed` }}
+          accessibilityState={{ selected: isPrayed, disabled: isPraying }}
+          style={({ pressed }) => [
+            styles.action,
+            styles.pray,
+            isPrayed && styles.prayed,
+            pressed && styles.pressedAction,
+          ]}
         >
-          <Ionicons
-            name={prayer.user_interactions?.isPrayed ? 'heart' : 'heart-outline'}
-            size={20}
-            color={prayer.user_interactions?.isPrayed ? '#FF3B30' : theme.colors.text.secondary}
-          />
-          <Text style={[
-            styles.actionText,
-            prayer.user_interactions?.isPrayed && { color: '#FF3B30' },
-          ]}>
-            {prayer.pray_count && prayer.pray_count > 0 ? prayer.pray_count : 'Pray'}
-          </Text>
+          <Animated.View style={{ transform: [{ scale: heartScale }] }}>
+            <Ionicons
+              name={isPrayed ? 'heart' : 'heart-outline'}
+              size={t.icon.md}
+              color={t.color.primary}
+            />
+          </Animated.View>
+          <AppText variant="labelStrong" color="primary">
+            {isPrayed ? 'Prayed' : 'Pray'}
+          </AppText>
+          {prayCount > 0 && (
+            <AppText variant="labelStrong" color="primary" testID="pray-count">
+              {prayCount}
+            </AppText>
+          )}
         </Pressable>
 
         <Pressable
-          style={styles.actionButton}
-          onPress={() => handleActionPress(onCommentPress)}
+          onPress={() => onCommentPress(prayer)}
           accessibilityRole="button"
-          accessibilityLabel={`Comment on prayer${prayer.comment_count ? `, ${prayer.comment_count} comments` : ''}`}
-          accessibilityHint="Double tap to view and add comments"
+          accessibilityLabel={`Comment on prayer${commentCount ? `, ${commentCount} comments` : ''}`}
+          style={({ pressed }) => [styles.action, pressed && styles.pressedAction]}
         >
-          <Ionicons name="chatbubble-outline" size={20} color={theme.colors.text.secondary} />
-          <Text style={styles.actionText}>
-            {prayer.comment_count && prayer.comment_count > 0 ? prayer.comment_count : 'Comment'}
-          </Text>
+          <Ionicons name="chatbubble-outline" size={t.icon.md} color={t.color.textSecondary} />
+          <AppText variant="label" color="textSecondary">
+            {commentCount > 0 ? commentCount : 'Comment'}
+          </AppText>
         </Pressable>
 
         <Pressable
-          style={[styles.actionButton, isSharing && styles.actionButtonDisabled]}
-          onPress={() => handleActionPress(onSharePress)}
+          onPress={() => onSharePress(prayer)}
           disabled={isSharing}
           accessibilityRole="button"
           accessibilityLabel="Share prayer"
-          accessibilityHint="Double tap to share this prayer with others"
           accessibilityState={{ disabled: isSharing }}
+          style={({ pressed }) => [
+            styles.action,
+            pressed && styles.pressedAction,
+            isSharing && styles.disabled,
+          ]}
         >
-          <Ionicons name="share-outline" size={20} color={theme.colors.text.secondary} />
-          <Text style={[styles.actionText, isSharing && { opacity: 0.6 }]}>Share</Text>
+          <Ionicons name="share-outline" size={t.icon.md} color={t.color.textSecondary} />
+          <AppText variant="label" color="textSecondary">
+            Share
+          </AppText>
         </Pressable>
-
       </View>
-
-        {prayer.status === 'answered' && (
-          <View style={styles.answeredBadge}>
-            <Ionicons name="checkmark-circle" size={16} color={theme.colors.success[500]} />
-            <Text style={styles.answeredText}>Answered</Text>
-          </View>
-        )}
-      </Pressable>
-    </Animated.View>
+    </View>
   );
-}, (prevProps: PrayerCardProps, nextProps: PrayerCardProps) => {
-  // Return true if props are equal (SKIP re-render)
-  // Return false if props are different (DO re-render)
-  return (
-    prevProps.prayer.id === nextProps.prayer.id &&
-    prevProps.prayer.pray_count === nextProps.prayer.pray_count &&
-    prevProps.prayer.comment_count === nextProps.prayer.comment_count &&
-    prevProps.prayer.user_interactions?.isPrayed === nextProps.prayer.user_interactions?.isPrayed &&
-    prevProps.prayer.user_interactions?.isSaved === nextProps.prayer.user_interactions?.isSaved &&
-    prevProps.isPraying === nextProps.isPraying &&
-    prevProps.isSaving === nextProps.isSaving &&
-    prevProps.isSharing === nextProps.isSharing
-  );
-});
+};
 
-PrayerCard.displayName = 'PrayerCard';
+const PICTURE_SIZE = 200;
 
-const createStyles = (theme: any) => StyleSheet.create({
-  animatedContainer: {
-    width: '100%',
-    alignSelf: 'stretch',
-    paddingHorizontal: 0,
-    marginTop: 0,
-    marginBottom: theme.spacing[2],
-  },
-  container: {
-    width: '100%',
-    backgroundColor: theme.colors.surface?.primary || theme.colors.background.primary,
-    borderRadius: 0,
-    paddingVertical: theme.spacing[4],
-    paddingHorizontal: theme.spacing[4],
-    flex: 1,
-    borderBottomWidth: 1,
-    borderColor: theme.colors.border?.primary || 'rgba(15, 23, 42, 0.08)',
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: theme.spacing[3],
-  },
-  userInfo: {
-    flexDirection: 'row',
-    flex: 1,
-  },
-  avatar: {
-    width: theme.spacing[10],
-    height: theme.spacing[10],
-    borderRadius: theme.spacing[5],
-    marginRight: theme.spacing[3],
-  },
-  avatarPlaceholder: {
-    backgroundColor: theme.colors.background.tertiary,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  userDetails: {
-    flex: 1,
-  },
-  userName: {
-    ...theme.typography.label.medium,
-    color: theme.colors.text.primary,
-    marginBottom: theme.spacing[0.5],
-  },
-  metaInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-  },
-  timeText: {
-    ...theme.typography.caption.medium,
-    color: theme.colors.text.tertiary,
-  },
-  separator: {
-    marginHorizontal: theme.spacing[1.5],
-    color: theme.colors.text.tertiary,
-    ...theme.typography.caption.medium,
-  },
-  locationContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    minWidth: 0,
-  },
-  locationText: {
-    fontSize: 12,
-    color: '#9CA3AF',
-    marginLeft: 2,
-    flex: 1,
-    minWidth: 0,
-  },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  privacyBadge: {
-    backgroundColor: '#F3F4F6',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  menuButton: {
-    padding: 4,
-  },
-  saveButton: {
-    padding: 8,
-    borderRadius: theme.borderRadius.lg,
-    backgroundColor: '#F9FAFB',
-  },
-  content: {
-    marginBottom: 12,
-  },
-  prayerText: {
-    fontSize: 15,
-    lineHeight: 22,
-    color: '#374151',
-  },
-  tagsContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginTop: 8,
-  },
-  tag: {
-    backgroundColor: '#EDE9FE',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    marginRight: 6,
-    marginBottom: 4,
-  },
-  tagText: {
-    fontSize: 12,
-    color: '#5B21B6',
-    fontWeight: '500',
-  },
-  actions: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
-  },
-  actionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-  },
-  actionButtonDisabled: {
-    opacity: 0.6,
-  },
-  actionText: {
-    marginLeft: 6,
-    fontSize: 14,
-    color: '#6B7280',
-    fontWeight: '500',
-  },
-  actionTextActive: {
-    color: 'theme.colors.error[700]',
-  },
-  actionCount: {
-    marginLeft: 4,
-    fontSize: 12,
-    color: '#9CA3AF',
-  },
-  answeredBadge: {
-    position: 'absolute',
-    top: 16,
-    right: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F0FDF4',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#10B981',
-  },
-  answeredText: {
-    marginLeft: 4,
-    fontSize: 12,
-    color: 'theme.colors.success[700]',
-    fontWeight: '600',
-  },
-});
+const makeStyles = (t: Tokens) =>
+  StyleSheet.create({
+    card: {
+      backgroundColor: t.color.card,
+      borderRadius: t.radius.md,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: t.color.divider,
+      overflow: 'hidden',
+      ...t.shadow.card,
+    },
+    cardAnswered: {
+      borderWidth: 1,
+      borderColor: t.color.gold,
+    },
+    answeredBand: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: t.space[2],
+      backgroundColor: t.color.goldSoft,
+      paddingHorizontal: t.space[4],
+      paddingVertical: t.space[2],
+    },
+    body: {
+      padding: t.space[4],
+      paddingBottom: t.space[3],
+    },
+    pressed: {
+      backgroundColor: t.color.sunk,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    headerText: {
+      flex: 1,
+      marginLeft: t.space[3],
+    },
+    headerButtons: {
+      position: 'absolute',
+      top: t.space[3],
+      right: t.space[2],
+      flexDirection: 'row',
+    },
+    meta: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      columnGap: t.space[3],
+      marginTop: t.space[0.5],
+    },
+    metaItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: t.space[1],
+      flexShrink: 1,
+    },
+    text: {
+      marginTop: t.space[3],
+    },
+    tags: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: t.space[2],
+      marginTop: t.space[3],
+    },
+    tag: {
+      backgroundColor: t.color.primarySoft,
+      borderRadius: t.radius.full,
+      paddingHorizontal: t.space[3],
+      paddingVertical: t.space[1],
+    },
+    pictures: {
+      gap: t.space[2],
+      paddingHorizontal: t.space[4],
+      paddingBottom: t.space[3],
+    },
+    picture: {
+      width: PICTURE_SIZE,
+      height: PICTURE_SIZE,
+      borderRadius: t.radius.sm,
+      backgroundColor: t.color.sunk,
+    },
+    actions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: t.color.divider,
+      paddingHorizontal: t.space[2],
+      paddingVertical: t.space[2],
+    },
+    action: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: t.space[2],
+      minHeight: t.minTouch,
+      minWidth: t.minTouch,
+      borderRadius: t.radius.full,
+      paddingHorizontal: t.space[3],
+    },
+    pray: {
+      paddingHorizontal: t.space[4],
+      borderWidth: 1,
+      borderColor: t.color.primary,
+    },
+    prayed: {
+      backgroundColor: t.color.primarySoft,
+      borderColor: t.color.primarySoft,
+    },
+    pressedAction: {
+      opacity: 0.6,
+    },
+    disabled: {
+      opacity: 0.45,
+    },
+  });
 
-export default PrayerCard;
+export default React.memo(PrayerCard);

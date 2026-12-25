@@ -1,6 +1,6 @@
 import { supabase } from '@/config/supabase';
 import { Prayer, CreatePrayerRequest, UpdatePrayerRequest, PrayerInteractionRequest, PrayerReminder, Interaction } from '@/types/database.types';
-import { PrayerRepository } from '@/repositories/prayer.repository';
+import { FeedType, PrayerRepository } from '@/repositories/prayer.repository';
 import { InteractionRepository } from '@/repositories/interaction.repository';
 import { ErrorTransformationService } from '@/services/errorTransformationService';
 
@@ -22,7 +22,7 @@ class PrayerService {
    * Uses repository pattern to avoid N+1 queries
    */
   async fetchPrayers(params: {
-    feedType: 'following' | 'discover';
+    feedType: FeedType;
     groupId?: string;
     page: number;
     limit: number;
@@ -145,10 +145,15 @@ class PrayerService {
       }
 
       const { interactions, ...rest } = prayer as any;
+      // The embed lists everyone's interactions; only the reader's own say
+      // whether the reader prayed
+      const own = ((interactions || []) as Interaction[]).filter(
+        (interaction) => interaction.user_id === userId
+      );
 
       return {
         ...rest,
-        ...this.buildUserInteractionState((interactions || []) as Interaction[]),
+        ...this.buildUserInteractionState(own),
       } as Prayer;
     } catch (error) {
       throw new Error(ErrorTransformationService.transformError(error, 'getPrayer'));

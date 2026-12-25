@@ -312,16 +312,27 @@ class LocationService {
     try {
       const { error } = await supabase
         .from('profiles')
-        .update({
-          // The column has no region or country level, so those stay hidden.
-          location_granularity:
-            preference.granularity === 'exact'
-              ? 'precise'
-              : preference.granularity === 'city'
-                ? 'city'
-                : 'hidden',
-          updated_at: new Date().toISOString(),
-        })
+        .update(
+          preference.shareLocation
+            ? {
+                // The column has no region or country level, so those stay hidden.
+                location_granularity:
+                  preference.granularity === 'exact'
+                    ? 'precise'
+                    : preference.granularity === 'city'
+                      ? 'city'
+                      : 'hidden',
+                updated_at: new Date().toISOString(),
+              }
+            : {
+                // Sharing is off: hide the location whatever granularity is
+                // still selected, and forget the stored coordinates.
+                location_granularity: 'hidden',
+                location_lat: null,
+                location_lon: null,
+                updated_at: new Date().toISOString(),
+              }
+        )
         .eq('id', userId);
 
       if (error) throw error;

@@ -1,839 +1,490 @@
-import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  TextInput,
-  Alert,
-  Share,
-  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   RefreshControl,
-  Image,
+  ScrollView,
+  Share,
+  StyleSheet,
+  TextInput,
+  View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRoute, useNavigation, CommonActions } from '@react-navigation/native';
+import { formatDistanceToNow } from 'date-fns';
 import { useAuthStore } from '@/store/auth/authStore';
 import { usePrayerStore } from '@/store/prayer/prayerStore';
 import { MainStackScreenProps } from '@/types/navigation.types';
 import { prayerService } from '@/services/api/prayerService';
 import { commentService } from '@/services/api/commentService';
-import { Comment } from '@/types/database.types';
-import { formatDistanceToNow } from 'date-fns';
+import { Comment, Prayer } from '@/types/database.types';
+import { useSharing } from '@/hooks/useSharing';
+import PrayerCard, { isAnonymousPrayer } from '@/components/prayer/PrayerCard';
+import AnsweredCelebration from '@/components/prayer/AnsweredCelebration';
+import MarkAnsweredSheet from '@/components/prayer/MarkAnsweredSheet';
+import {
+  ActionSheet,
+  AppText,
+  Avatar,
+  Button,
+  ErrorState,
+  IconButton,
+  Input,
+  LoadingState,
+  useToast,
+} from '@/components/ui';
+import { useThemedStyles, useTokens } from '@/theme/ThemeContext';
+import { Tokens } from '@/theme/tokens';
 
 type PrayerDetailsScreenProps = MainStackScreenProps<'PrayerDetails'>;
 
+/** A prayer with its comments. Its owner can mark it answered from here. */
 export default function PrayerDetailsScreen() {
   const route = useRoute<PrayerDetailsScreenProps['route']>();
   const navigation = useNavigation<PrayerDetailsScreenProps['navigation']>();
-  const { prayerId, createReminder } = route.params;
+  const { prayerId } = route.params;
   const { profile } = useAuthStore();
-  const { interactWithPrayer, prayers, deletingPrayerIds } = usePrayerStore();
+  const {
+    interactWithPrayer,
+    markPrayerAnswered,
+    updatePrayerFromRealtime,
+    prayers,
+    deletingPrayerIds,
+  } = usePrayerStore();
+  const { sharePrayer, isSharing } = useSharing();
+  const { showToast } = useToast();
+  const t = useTokens();
+  const styles = useThemedStyles(makeStyles);
+  const insets = useSafeAreaInsets();
 
-  // Get the prayer from the store instead of local state
-  const prayer = prayers.find(p => p.id === prayerId) || null;
+  // The feed's copy is the one that changes when you pray or mark it answered.
+  // A prayer opened from outside the feed is fetched and kept here instead.
+  const storePrayer = prayers.find((item) => item.id === prayerId) ?? null;
+  const [fetched, setFetched] = useState<Prayer | null>(null);
+  const prayer = storePrayer ?? fetched;
   const isDeleting = deletingPrayerIds.has(prayerId);
-  const [isUnmounting, setIsUnmounting] = useState(false);
-  const [wasDeleted, setWasDeleted] = useState(false);
-  const [comments, setComments] = useState<Comment[]>([]);
-  const [interactions, setInteractions] = useState({
-    prayers: 0,
-    comments: 0,
-    isPrayed: false,
-    isSaved: false,
-  });
-  const [newComment, setNewComment] = useState('');
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [wasDeleted, setWasDeleted] = useState(false);
+  const [comments, setComments] = useState<Comment[]>([]);
+  const [commentsFailed, setCommentsFailed] = useState(false);
+  const [newComment, setNewComment] = useState('');
+  const [commentError, setCommentError] = useState<string | null>(null);
   const [submittingComment, setSubmittingComment] = useState(false);
-  const [interacting, setInteracting] = useState(false);
+  const [busy, setBusy] = useState<'PRAY' | 'SAVE' | null>(null);
+  const [reminderOpen, setReminderOpen] = useState(false);
+  const [answerSheetOpen, setAnswerSheetOpen] = useState(false);
+  const [celebrating, setCelebrating] = useState(false);
 
   const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const commentInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
-  const commentSubscriptionRef = useRef<any>(null);
-  const interactionSubscriptionRef = useRef<any>(null);
+  // Set when the answer was saved, read once the sheet has closed
+  const answered = useRef<{ testimonyFailed: boolean } | null>(null);
+  // The latest values, for callbacks that outlive a render
+  const latest = useRef({ storePrayer, updatePrayerFromRealtime });
+  latest.current = { storePrayer, updatePrayerFromRealtime };
 
-  // Detect when prayer disappears from store (optimistic deletion)
+  const isOwner = !!prayer && !!profile && prayer.user_id === profile.id;
+  const canMarkAnswered = isOwner && prayer.status !== 'answered';
+
+  const addComment = (comment: Comment) =>
+    // The author's own comment also arrives over the live subscription
+    setComments((current) =>
+      current.some((item) => item.id === comment.id) ? current : [...current, comment]
+    );
+
+  const load = useCallback(async () => {
+    const [prayerResult, commentsResult] = await Promise.allSettled([
+      prayerService.getPrayer(prayerId),
+      commentService.getPrayerComments(prayerId),
+    ]);
+
+    // Someone else's anonymous prayer cannot be read directly, only through
+    // the feed, so a failure here is not an error while the feed has it
+    if (prayerResult.status === 'fulfilled' && prayerResult.value) {
+      if (latest.current.storePrayer) latest.current.updatePrayerFromRealtime(prayerResult.value);
+      else setFetched(prayerResult.value);
+    }
+
+    if (commentsResult.status === 'fulfilled') {
+      setComments(commentsResult.value ?? []);
+      setCommentsFailed(false);
+    } else {
+      setCommentsFailed(true);
+    }
+    setLoading(false);
+  }, [prayerId]);
+
+  useEffect(() => {
+    load();
+
+    const commentSubscription = commentService.subscribeToComments(prayerId, addComment);
+    const interactionSubscription = prayerService.subscribeToPrayerInteractions(
+      prayerId,
+      (counts: { prayers: number }) => {
+        const current = latest.current.storePrayer;
+        if (current) {
+          latest.current.updatePrayerFromRealtime({ ...current, pray_count: counts.prayers });
+        }
+      }
+    );
+
+    return () => {
+      commentService.unsubscribeFromComments(commentSubscription);
+      prayerService.unsubscribeFromPrayerInteractions(interactionSubscription);
+    };
+  }, [prayerId, load]);
+
+  // A prayer that was on screen and is gone was deleted. One that never
+  // loaded keeps the "Prayer not found" state.
   const hadPrayerRef = useRef(false);
   useEffect(() => {
     if (prayer) {
       hadPrayerRef.current = true;
     } else if (hadPrayerRef.current && !loading && !isDeleting) {
-      // A prayer that was on screen is gone, so it was optimistically deleted.
-      // One that never loaded keeps the "Prayer not found" state.
       setWasDeleted(true);
     }
   }, [prayer, loading, isDeleting]);
 
+  // Keep the feed's comment count in step with what is on screen
+  const commentCount = Math.max(prayer?.comment_count ?? 0, comments.length);
   useEffect(() => {
-    if (prayerId) {
-      fetchPrayerDetails();
-      setupRealtimeSubscriptions();
+    if (storePrayer && (storePrayer.comment_count ?? 0) < comments.length) {
+      updatePrayerFromRealtime({ ...storePrayer, comment_count: comments.length });
     }
+  }, [storePrayer, comments.length, updatePrayerFromRealtime]);
 
-    return () => {
-      // Mark component as unmounting to prevent error flash
-      setIsUnmounting(true);
-
-      // Cleanup subscriptions
-      if (commentSubscriptionRef.current) {
-        commentService.unsubscribeFromComments(commentSubscriptionRef.current);
-      }
-      if (interactionSubscriptionRef.current) {
-        prayerService.unsubscribeFromPrayerInteractions(interactionSubscriptionRef.current);
-      }
-    };
-  }, [prayerId]);
-
-  // Set navigation options with proper header centering and actions
   useLayoutEffect(() => {
-    const isOwner = prayer && profile && prayer.user_id === profile.id;
-
-    const actions: { onPress: () => void; iconName: any; accessibilityLabel: string; accessibilityHint: string }[] = [];
-
-    // Add edit action if user owns the prayer
-    if (isOwner) {
-      actions.push({
-        onPress: () => navigation.navigate('EditPrayer', { prayerId: prayerId }),
-        iconName: 'create-outline',
-        accessibilityLabel: 'Edit prayer',
-        accessibilityHint: 'Edit this prayer'
-      });
-    }
-
-    // Add reminder action for all users
-    actions.push({
-      onPress: () => navigation.setParams({ createReminder: true }),
-      iconName: 'notifications-outline',
-      accessibilityLabel: 'Create reminder',
-      accessibilityHint: 'Set a reminder for this prayer'
-    });
-
     navigation.setOptions({
-      title: 'Prayer Details',
-      headerTitleAlign: 'center', // Ensure title is centered
-      headerRight: ({ tintColor }: { tintColor?: string }) => (
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 8 }}>
-          {actions.map((action, index) => (
-            <TouchableOpacity
-              key={index}
-              onPress={action.onPress}
-              style={{
-                padding: 8,
-                marginLeft: index > 0 ? 8 : 0,
-              }}
-              accessibilityLabel={action.accessibilityLabel}
-              accessibilityRole="button"
-              accessibilityHint={action.accessibilityHint}
-            >
-              <Ionicons
-                name={action.iconName}
-                size={24}
-                color={tintColor}
-              />
-            </TouchableOpacity>
-          ))}
+      title: 'Prayer',
+      headerRight: () => (
+        <View style={styles.headerButtons}>
+          {isOwner && (
+            <IconButton
+              icon="create-outline"
+              accessibilityLabel="Edit prayer"
+              onPress={() => navigation.navigate('EditPrayer', { prayerId })}
+            />
+          )}
+          <IconButton
+            icon="notifications-outline"
+            accessibilityLabel="Remind me to pray"
+            onPress={() => setReminderOpen(true)}
+          />
         </View>
       ),
     });
-  }, [navigation, prayer, profile, prayerId]);
-
-  // Handle reminder creation from navigation params
-  useEffect(() => {
-    if (createReminder) {
-      handleCreateReminder();
-      // Clear the parameter to prevent repeated triggers
-      navigation.setParams({ createReminder: undefined });
-    }
-  }, [createReminder]);
-
-  const fetchPrayerDetails = async () => {
-    try {
-      setLoading(true);
-      // Fetch full prayer details (including images) and interactions in parallel
-      const [prayerData, commentsData, interactionsData] = await Promise.all([
-        prayerService.getPrayer(prayerId!),
-        commentService.getPrayerComments(prayerId!),
-        prayerService.getPrayerInteractionCounts(prayerId!),
-      ]);
-
-      // Update store with full prayer details (fixes missing images)
-      if (prayerData) {
-        // We use updatePrayerFromRealtime as a generic "update/upsert" action
-        // Use type assertion to access the method if it's not in the interface but exists in implementation
-        // or just use the method if it's available.
-        // Checking store definition: updatePrayerFromRealtime is available.
-        const { updatePrayerFromRealtime } = usePrayerStore.getState();
-        updatePrayerFromRealtime(prayerData);
-      }
-
-      setComments(commentsData);
-      setInteractions(interactionsData);
-    } catch (error) {
-      console.error('Error fetching prayer details:', error);
-      Alert.alert('Error', 'Failed to load prayer details');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const setupRealtimeSubscriptions = () => {
-    // Subscribe to new comments
-    commentSubscriptionRef.current = commentService.subscribeToComments(prayerId!, (newComment) => {
-      setComments(prev => [...prev, newComment]);
-      setInteractions(prev => ({ ...prev, comments: prev.comments + 1 }));
-    });
-
-    // Subscribe to interaction changes
-    interactionSubscriptionRef.current = prayerService.subscribeToPrayerInteractions(prayerId!, (newInteractions) => {
-      setInteractions(newInteractions);
-    });
-  };
+  }, [navigation, isOwner, prayerId, styles]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    await fetchPrayerDetails();
+    await load();
     setRefreshing(false);
   };
 
-  const handlePray = async () => {
-    if (!prayerId || interacting) return;
-
+  const interact = async (type: 'PRAY' | 'SAVE') => {
+    if (busy) return;
+    setBusy(type);
     try {
-      setInteracting(true);
-      // Use the same optimistic update approach as the prayer card
-      await interactWithPrayer(prayerId, 'PRAY');
-    } catch (error) {
-      console.error('Error praying for prayer:', error);
-      Alert.alert('Error', 'Failed to pray for this request');
+      // The store shows the change at once and takes it back if this fails
+      await interactWithPrayer(prayerId, type);
+      if (!storePrayer) await load();
+    } catch {
+      showToast({
+        tone: 'error',
+        message:
+          type === 'PRAY'
+            ? "Couldn't record your prayer. Try again."
+            : "Couldn't save this prayer. Try again.",
+      });
     } finally {
-      // Clear interacting state after a short delay to prevent visual flickering
-      setTimeout(() => {
-        setInteracting(false);
-      }, 200);
+      setBusy(null);
     }
   };
 
-
-  const handleSave = async () => {
-    if (!prayerId || interacting) return;
-
-    // Store previous state for rollback
-    const previousState = { ...interactions };
-    const wasSaved = prayer?.user_interactions?.isSaved || interactions.isSaved;
-
-    try {
-      setInteracting(true);
-
-      // Optimistic update
-      setInteractions(prev => ({
-        ...prev,
-        isSaved: !wasSaved,
-        // Update save count if needed (though usually hidden in details)
-      }));
-
-      // Use the same interaction method as prayer cards for consistency
-      await interactWithPrayer(prayerId, 'SAVE');
-    } catch (error) {
-      console.error('Error saving prayer:', error);
-      // Rollback on error
-      setInteractions(previousState);
-      Alert.alert('Error', 'Failed to save prayer');
-    } finally {
-      // Clear interacting state after a short delay to prevent visual flickering
-      setTimeout(() => {
-        setInteracting(false);
-      }, 200);
+  const handleShare = async (shared: Prayer) => {
+    // Recording a share toggles it, so a second share must not undo the first
+    if ((await sharePrayer(shared)) && !shared.user_interactions?.isShared) {
+      interactWithPrayer(prayerId, 'SHARE').catch(() => undefined);
     }
   };
 
-  const handleShare = async () => {
-    if (!prayer) return;
-
-    try {
-      const shareOptions = {
-        message: `Check out this prayer: "${prayer.text}"`,
-        title: 'Prayer Request',
-      };
-
-      const result = await Share.share(shareOptions);
-
-      if (result.action === Share.sharedAction) {
-        // Record the share
-        await prayerService.sharePrayer(prayerId!, 'copy');
-      }
-    } catch (error) {
-      console.error('Error sharing prayer:', error);
-      Alert.alert('Error', 'Failed to share prayer');
-    }
+  /** From the celebration: the news that it was answered, not the request. */
+  const handleSharePraise = async (answeredPrayer: Prayer) => {
+    await Share.share({
+      message: `Praise God, my prayer was answered!\n\n"${answeredPrayer.text}"\n\nShared from Amen.`,
+    });
   };
 
   const handleSubmitComment = async () => {
-    if (!newComment.trim() || !prayerId || submittingComment) return;
+    const text = newComment.trim();
+    if (!text || submittingComment) return;
 
+    setSubmittingComment(true);
+    setCommentError(null);
     try {
-      setSubmittingComment(true);
-      const comment = await commentService.createComment({
-        prayer_id: prayerId,
-        text: newComment.trim(),
-      });
-
-      setComments(prev => [...prev, comment]);
+      addComment(await commentService.createComment({ prayer_id: prayerId, text }));
       setNewComment('');
-      setInteractions(prev => ({ ...prev, comments: prev.comments + 1 }));
-
-      // Scroll to bottom to show new comment
-      setTimeout(() => {
-        scrollViewRef.current?.scrollToEnd({ animated: true });
-      }, 100);
+      scrollViewRef.current?.scrollToEnd({ animated: true });
     } catch (error) {
       console.error('Error submitting comment:', error);
-      Alert.alert('Error', 'Failed to submit comment');
+      setCommentError("Couldn't post your comment. Try again.");
     } finally {
       setSubmittingComment(false);
     }
   };
 
-  const handleCreateReminder = () => {
-    if (!prayer) return;
+  const handleSetReminder = async () => {
+    const reminderTime = new Date();
+    reminderTime.setHours(reminderTime.getHours() + 1);
+    try {
+      await prayerService.createPrayerReminder(prayerId, reminderTime);
+      showToast({ tone: 'success', message: 'Reminder set for 1 hour from now' });
+    } catch (error) {
+      console.error('Error creating reminder:', error);
+      showToast({ tone: 'error', message: "Couldn't set the reminder. Try again." });
+    }
+  };
 
-    Alert.alert(
-      'Create Reminder',
-      'Set a reminder to pray for this request?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Set Reminder', onPress: () => {
-            // For now, set a reminder for 1 hour from now
-            const reminderTime = new Date();
-            reminderTime.setHours(reminderTime.getHours() + 1);
+  /** Rejects when the answer was not saved; the sheet then says so and stays open. */
+  const handleMarkAnswered = async (testimony: string) => {
+    const result = await markPrayerAnswered(prayerId, testimony || undefined);
+    if (!storePrayer) await load();
+    if (result.testimony) addComment(result.testimony);
 
-            prayerService.createPrayerReminder(prayerId!, reminderTime)
-              .then(() => {
-                Alert.alert('Success', 'Reminder set for 1 hour from now');
-              })
-              .catch((error) => {
-                console.error('Error creating reminder:', error);
-                Alert.alert('Error', 'Failed to create reminder');
-              });
-          }
-        },
-      ]
-    );
+    answered.current = { testimonyFailed: result.testimonyFailed };
+    setAnswerSheetOpen(false);
+  };
+
+  const handleCelebrationDone = () => {
+    setCelebrating(false);
+    if (answered.current?.testimonyFailed) {
+      showToast({
+        tone: 'error',
+        message: "Your testimony wasn't posted. You can add it as a comment.",
+      });
+    }
+    answered.current = null;
   };
 
   if (loading) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#007AFF" />
-          <Text style={styles.loadingText}>Loading prayer...</Text>
-        </View>
-      </SafeAreaView>
-    );
+    return <LoadingState label="Loading prayer..." style={styles.screen} />;
   }
 
-  // Show loading state if prayer is being deleted
   if (isDeleting) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#007AFF" />
-          <Text style={styles.loadingText}>Deleting prayer...</Text>
-        </View>
-      </SafeAreaView>
-    );
+    return <LoadingState label="Deleting prayer..." style={styles.screen} />;
   }
 
-  // Don't show error if:
-  // - Unmounting (navigation in progress)
-  // - Prayer was optimistically deleted (wasDeleted flag)
-  if (!prayer && !isUnmounting && !wasDeleted) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.errorContainer}>
-          <Text style={styles.errorText}>Prayer not found</Text>
-          <TouchableOpacity
-            style={styles.errorButton}
-            onPress={() => navigation.dispatch(
-              CommonActions.reset({
-                index: 0,
-                routes: [{ name: 'Main', params: { screen: 'Home' } }],
-              })
-            )}
-          >
-            <Text style={styles.errorButtonText}>Go Back</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  // If unmounting, deleted, or prayer missing, show nothing (navigation will handle this)
   if (!prayer) {
-    return null;
+    // Deleted from under this screen: navigation is already leaving
+    if (wasDeleted) return null;
+
+    return (
+      <ErrorState
+        title="Prayer not found"
+        message="It may have been removed, or you may not be able to see it."
+        retryLabel="Go Back"
+        onRetry={() =>
+          navigation.dispatch(
+            CommonActions.reset({ index: 0, routes: [{ name: 'Main', params: { screen: 'Home' } }] })
+          )
+        }
+        style={styles.screen}
+      />
+    );
   }
 
   return (
-    <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
-      {/* Updated Prayer Details Screen */}
-
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      // The navigation header sits above this view
+      keyboardVerticalOffset={insets.top + t.minTouch}
+    >
       <ScrollView
         ref={scrollViewRef}
-        style={styles.scrollView}
+        style={styles.screen}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            colors={[t.color.primary]}
+            tintColor={t.color.primary}
+          />
         }
       >
-        {/* Prayer Content */}
-        <View style={styles.prayerContainer}>
-          {/* Header: Avatar, Name, Time, Location */}
-          <View style={styles.header}>
-            <View style={styles.userInfo}>
-              {prayer.is_anonymous ? (
-                <View style={[styles.avatar, styles.avatarPlaceholder]}>
-                  <Ionicons name="person-outline" size={20} color="#9CA3AF" />
-                </View>
-              ) : prayer.user?.avatar_url ? (
-                <Image source={{ uri: prayer.user.avatar_url }} style={styles.avatar} />
-              ) : (
-                <View style={[styles.avatar, styles.avatarPlaceholder]}>
-                  <Ionicons name="person" size={20} color="#9CA3AF" />
-                </View>
-              )}
-              <View style={styles.userDetails}>
-                <Text style={styles.userName}>
-                  {prayer.is_anonymous ? 'Anonymous' : prayer.user?.display_name || 'User'}
-                </Text>
-                <View style={styles.metaInfo}>
-                  <Text style={styles.timeText}>
-                    {formatDistanceToNow(new Date(prayer.created_at), { addSuffix: true })}
-                  </Text>
-                  {prayer.location_city && prayer.location_granularity !== 'hidden' && (
-                    <>
-                      <Text style={styles.separator}>•</Text>
-                      <View style={styles.locationContainer}>
-                        <Ionicons name="location-outline" size={12} color="#9CA3AF" />
-                        <Text style={styles.locationText} numberOfLines={1} ellipsizeMode="tail">
-                          {prayer.location_city}
-                        </Text>
-                      </View>
-                    </>
-                  )}
-                </View>
-              </View>
+        <PrayerCard
+          prayer={{ ...prayer, comment_count: commentCount }}
+          expanded
+          onPrayPress={() => interact('PRAY')}
+          onCommentPress={() => commentInputRef.current?.focus()}
+          onSharePress={handleShare}
+          onSavePress={() => interact('SAVE')}
+          isPraying={busy === 'PRAY'}
+          isSaving={busy === 'SAVE'}
+          isSharing={isSharing}
+        />
+
+        {canMarkAnswered && (
+          <Button
+            label="Mark as answered"
+            variant="gold"
+            icon="checkmark-circle"
+            accessibilityHint="Tells everyone who prayed that this prayer was answered"
+            onPress={() => setAnswerSheetOpen(true)}
+          />
+        )}
+
+        <View style={styles.comments}>
+          <AppText variant="title3" accessibilityRole="header">
+            Comments
+          </AppText>
+
+          {commentsFailed ? (
+            <View style={styles.commentsFailed}>
+              <AppText color="textSecondary">Couldn&apos;t load the comments.</AppText>
+              <Button label="Try again" variant="ghost" fullWidth={false} onPress={handleRefresh} />
             </View>
-
-            {/* Privacy Badge */}
-            {prayer.privacy_level !== 'public' && (
-              <View style={styles.privacyBadge}>
-                <Ionicons
-                  name={
-                    prayer.privacy_level === 'private'
-                      ? 'lock-closed-outline'
-                      : prayer.privacy_level === 'friends'
-                        ? 'people-outline'
-                        : 'people-circle-outline'
-                  }
-                  size={12}
-                  color="#6B7280"
-                />
+          ) : comments.length === 0 ? (
+            <AppText color="textSecondary">
+              No comments yet. A few words of encouragement go a long way.
+            </AppText>
+          ) : (
+            comments.map((comment) => (
+              <View key={comment.id} style={styles.comment}>
+                <Avatar uri={comment.user?.avatar_url} name={comment.user?.display_name} size={32} />
+                <View style={styles.commentBody}>
+                  <View style={styles.commentHeader}>
+                    <AppText variant="labelStrong" numberOfLines={1} style={styles.commentAuthor}>
+                      {comment.user?.display_name || 'Someone'}
+                    </AppText>
+                    <AppText variant="caption" color="textTertiary">
+                      {formatDistanceToNow(new Date(comment.created_at), { addSuffix: true })}
+                    </AppText>
+                  </View>
+                  <AppText>{comment.text}</AppText>
+                </View>
               </View>
-            )}
-          </View>
-
-          {/* Prayer Text */}
-          <Text style={styles.prayerContent}>{prayer.text}</Text>
-
-          {/* Prayer Images */}
-          {prayer.images && prayer.images.length > 0 && (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.imagesContainer}
-              contentContainerStyle={styles.imagesContentContainer}
-            >
-              {prayer.images.map((imageUrl, index) => (
-                <TouchableOpacity
-                  key={index}
-                  activeOpacity={0.9}
-                  onPress={() => {
-                    // TODO: Implement full screen image viewer
-                  }}
-                >
-                  <Image
-                    source={{ uri: imageUrl }}
-                    style={styles.prayerImage}
-                    resizeMode="cover"
-                  />
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          )}
-        </View>
-
-        {/* Interaction Buttons */}
-        <View style={styles.interactionContainer}>
-          <TouchableOpacity
-            style={[styles.interactionButton, prayer?.user_interaction?.type === 'PRAY' && styles.interactionButtonActive]}
-            onPress={handlePray}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: interacting }}
-            accessibilityLabel={`${prayer?.user_interaction?.type === 'PRAY' ? 'Remove prayer' : 'Pray for this request'}`}
-            accessibilityHint={`Double tap to ${prayer?.user_interaction?.type === 'PRAY' ? 'remove your prayer' : 'add your prayer'}`}
-          >
-            <Ionicons
-              name={(prayer?.user_interactions?.isPrayed || prayer?.user_interaction?.type === 'PRAY') ? "heart" : "heart-outline"}
-              size={20}
-              color={(prayer?.user_interactions?.isPrayed || prayer?.user_interaction?.type === 'PRAY') ? "#FF3B30" : "#666"}
-            />
-            <Text style={[styles.interactionText, prayer?.user_interaction?.type === 'PRAY' && styles.interactionTextActive]}>
-              {prayer?.pray_count || 0}
-            </Text>
-          </TouchableOpacity>
-
-
-          <TouchableOpacity style={styles.interactionButton}>
-            <Ionicons name="chatbubble-outline" size={20} color="#666" />
-            <Text style={styles.interactionText}>{interactions.comments}</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.interactionButton} onPress={handleShare}>
-            <Ionicons name="share-outline" size={20} color="#666" />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.interactionButton, (prayer?.user_interactions?.isSaved || interactions.isSaved) && styles.interactionButtonActive]}
-            onPress={handleSave}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: interacting }}
-            accessibilityLabel={`${prayer?.user_interactions?.isSaved || interactions.isSaved ? 'Remove from saved prayers' : 'Save prayer for later'}`}
-            accessibilityHint={`Double tap to ${prayer?.user_interactions?.isSaved || interactions.isSaved ? 'remove from' : 'add to'} your saved prayers`}
-          >
-            <Ionicons
-              name={(prayer?.user_interactions?.isSaved || interactions.isSaved) ? "bookmark" : "bookmark-outline"}
-              size={20}
-              color={(prayer?.user_interactions?.isSaved || interactions.isSaved) ? "#007AFF" : "#666"}
-            />
-          </TouchableOpacity>
-        </View>
-
-        {/* Comments Section */}
-        <View style={styles.commentsSection}>
-          <Text style={styles.commentsTitle}>Comments ({comments.length})</Text>
-
-          {comments.map((comment) => (
-            <View key={comment.id} style={styles.commentItem}>
-              <View style={styles.commentHeader}>
-                <Text style={styles.commentAuthor}>
-                  {comment.user?.display_name || 'Anonymous'}
-                </Text>
-                <Text style={styles.commentDate}>
-                  {formatDistanceToNow(new Date(comment.created_at), { addSuffix: true })}
-                </Text>
-              </View>
-              <Text style={styles.commentText}>{comment.text}</Text>
-            </View>
-          ))}
-
-          {comments.length === 0 && (
-            <Text style={styles.noCommentsText}>No comments yet. Be the first to comment!</Text>
+            ))
           )}
         </View>
       </ScrollView>
 
-      {/* Comment Input */}
-      <View style={styles.commentInputContainer}>
-        <TextInput
+      <View style={[styles.composer, { paddingBottom: insets.bottom + t.space[3] }]}>
+        <Input
           ref={commentInputRef}
-          style={styles.commentInput}
-          placeholder="Add a comment..."
+          label="Add a comment"
           value={newComment}
-          onChangeText={setNewComment}
-          multiline
+          onChangeText={(text) => {
+            setNewComment(text);
+            if (commentError) setCommentError(null);
+          }}
+          placeholder="Write an encouragement"
           maxLength={500}
+          returnKeyType="send"
+          onSubmitEditing={handleSubmitComment}
+          error={commentError}
+          hint={
+            isOwner && isAnonymousPrayer(prayer)
+              ? 'Your comments show your name, even on your anonymous prayer.'
+              : undefined
+          }
+          containerStyle={styles.composerInput}
         />
-        <TouchableOpacity
-          style={[
-            styles.submitButton,
-            (!newComment.trim() || submittingComment) && styles.submitButtonDisabled
-          ]}
-          onPress={handleSubmitComment}
+        <IconButton
+          icon="send"
+          filled
+          accessibilityLabel="Post comment"
           disabled={!newComment.trim() || submittingComment}
-        >
-          {submittingComment ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : !newComment.trim() ? (
-            <Ionicons
-              name="send-outline"
-              size={20}
-              color="#FFFFFF"
-            />
-          ) : (
-            <Ionicons
-              name="send"
-              size={20}
-              color="#FFFFFF"
-            />
-          )}
-        </TouchableOpacity>
+          onPress={handleSubmitComment}
+          style={styles.send}
+        />
       </View>
-    </SafeAreaView>
+
+      <ActionSheet
+        visible={reminderOpen}
+        onClose={() => setReminderOpen(false)}
+        title="Remind me to pray"
+        actions={[{ label: 'In 1 hour', icon: 'time-outline', onPress: handleSetReminder }]}
+      />
+      <MarkAnsweredSheet
+        visible={answerSheetOpen}
+        onClose={() => setAnswerSheetOpen(false)}
+        // One sheet at a time: the celebration opens when this one has gone
+        onClosed={() => setCelebrating(!!answered.current)}
+        onConfirm={handleMarkAnswered}
+        anonymous={isAnonymousPrayer(prayer)}
+      />
+      <AnsweredCelebration
+        visible={celebrating}
+        prayCount={prayer.pray_count ?? 0}
+        onShare={() => handleSharePraise(prayer)}
+        onDone={handleCelebrationDone}
+      />
+    </KeyboardAvoidingView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: '#666',
-  },
-  errorContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  errorText: {
-    fontSize: 18,
-    color: '#666',
-    marginBottom: 16,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  prayerContainer: {
-    paddingTop: 16,
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E5E7',
-  },
-  prayerContent: {
-    fontSize: 16,
-    lineHeight: 24,
-    color: '#333',
-    marginBottom: 16,
-  },
-  prayerMeta: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  prayerAuthor: {
-    fontSize: 14,
-    color: '#007AFF',
-    fontWeight: '500',
-  },
-  prayerDate: {
-    fontSize: 14,
-    color: '#666',
-  },
-  interactionContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E5E7',
-  },
-  interactionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: '#F2F2F7',
-  },
-  interactionButtonActive: {
-    backgroundColor: '#E3F2FD',
-  },
-  interactionText: {
-    marginLeft: 6,
-    fontSize: 14,
-    color: '#666',
-    fontWeight: '500',
-  },
-  interactionTextActive: {
-    color: '#007AFF',
-  },
-  commentsSection: {
-    padding: 16,
-  },
-  commentsTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#000',
-    marginBottom: 16,
-  },
-  commentItem: {
-    marginBottom: 16,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F2F2F7',
-  },
-  commentHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  commentAuthor: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#007AFF',
-  },
-  commentDate: {
-    fontSize: 12,
-    color: '#666',
-  },
-  commentText: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: '#333',
-  },
-  noCommentsText: {
-    fontSize: 14,
-    color: '#666',
-    textAlign: 'center',
-    fontStyle: 'italic',
-  },
-  commentInputContainer: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    padding: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#E5E5E7',
-    backgroundColor: '#F9F9F9',
-  },
-  commentInput: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: '#E5E5E7',
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    marginRight: 12,
-    maxHeight: 100,
-    fontSize: 16,
-    backgroundColor: '#fff',
-  },
-  submitButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#007AFF',
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
+const makeStyles = (t: Tokens) =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: t.color.bg,
     },
-    shadowOpacity: 0.1,
-    shadowRadius: 3,
-    elevation: 3,
-  },
-  submitButtonDisabled: {
-    backgroundColor: '#C7C7CC',
-    shadowOpacity: 0,
-    elevation: 0,
-  },
-  errorButton: {
-    backgroundColor: '#007AFF',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 8,
-  },
-  errorButtonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 12,
-  },
-  userInfo: {
-    flexDirection: 'row',
-    flex: 1,
-  },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    marginRight: 12,
-  },
-  avatarPlaceholder: {
-    backgroundColor: '#F3F4F6',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  userDetails: {
-    flex: 1,
-  },
-  userName: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#111827',
-    marginBottom: 2,
-  },
-  metaInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-  },
-  timeText: {
-    fontSize: 12,
-    color: '#6B7280',
-  },
-  separator: {
-    marginHorizontal: 6,
-    color: '#6B7280',
-    fontSize: 12,
-  },
-  locationContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    minWidth: 0,
-  },
-  locationText: {
-    fontSize: 12,
-    color: '#9CA3AF',
-    marginLeft: 2,
-    flex: 1,
-    minWidth: 0,
-  },
-  privacyBadge: {
-    backgroundColor: '#F3F4F6',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    marginLeft: 8,
-  },
-  imagesContainer: {
-    marginBottom: 16,
-  },
-  imagesContentContainer: {
-    paddingRight: 16,
-  },
-  prayerImage: {
-    width: 200,
-    height: 150,
-    borderRadius: 12,
-    marginRight: 12,
-    backgroundColor: '#F3F4F6',
-  },
-});
+    headerButtons: {
+      flexDirection: 'row',
+      marginRight: t.space[2],
+    },
+    content: {
+      padding: t.space[4],
+      gap: t.space[4],
+    },
+    comments: {
+      gap: t.space[4],
+      marginTop: t.space[2],
+    },
+    commentsFailed: {
+      alignItems: 'flex-start',
+    },
+    comment: {
+      flexDirection: 'row',
+      gap: t.space[3],
+    },
+    commentBody: {
+      flex: 1,
+      backgroundColor: t.color.card,
+      borderRadius: t.radius.sm,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: t.color.divider,
+      padding: t.space[3],
+    },
+    commentHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: t.space[2],
+      marginBottom: t.space[1],
+    },
+    commentAuthor: {
+      flexShrink: 1,
+    },
+    composer: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: t.space[2],
+      backgroundColor: t.color.card,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: t.color.divider,
+      paddingHorizontal: t.space[4],
+      paddingTop: t.space[3],
+    },
+    composerInput: {
+      flex: 1,
+    },
+    // Lines the button up with the field, under the label
+    send: {
+      marginTop: (t.type.labelStrong.lineHeight ?? 0) + t.space[2] + t.space[0.5],
+    },
+  });

@@ -1,8 +1,23 @@
-import React from 'react';
-import { render, waitFor, cleanup } from '@testing-library/react-native';
+import React, { ReactNode } from 'react';
+import { render as renderBare, waitFor, cleanup } from '@testing-library/react-native';
 import PrayerDetailsScreen from '@/screens/prayer/PrayerDetailsScreen';
 import { usePrayerStore } from '@/store/prayer/prayerStore';
 import { useAuthStore } from '@/store/auth/authStore';
+import { ToastProvider } from '@/components/ui';
+import { ThemeProvider } from '@/theme/ThemeContext';
+
+jest.mock('react-native-safe-area-context', () =>
+  jest.requireActual('react-native-safe-area-context/jest/mock').default
+);
+
+// The providers App.tsx mounts above every screen
+const Providers: React.FC<{ children: ReactNode }> = ({ children }) => (
+  <ThemeProvider>
+    <ToastProvider>{children}</ToastProvider>
+  </ThemeProvider>
+);
+
+const render = (ui: React.ReactElement) => renderBare(ui, { wrapper: Providers });
 
 // Mock dependencies
 jest.mock('@/store/prayer/prayerStore');

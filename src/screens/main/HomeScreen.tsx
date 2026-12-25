@@ -1,31 +1,33 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Alert,
-} from 'react-native';
-import { theme } from '@/theme';
+import React, { useCallback, useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { MainTabScreenProps } from '@/types/navigation.types';
 import { Prayer } from '@/types/database.types';
+import { FeedType } from '@/repositories/prayer.repository';
 import { usePrayerStore } from '@/store/prayer/prayerStore';
+import { useAuthStore } from '@/store/auth/authStore';
 import { contentModerationService } from '@/services/api/contentModerationService';
 import { useSharing } from '@/hooks/useSharing';
-import PrayerCard from '@/components/prayer/PrayerCard';
+import PrayerCard, { isAnonymousPrayer } from '@/components/prayer/PrayerCard';
 import { OptimizedPrayerList } from '@/components/performance/OptimizedPrayerList';
 import OfflineStatusBanner from '@/components/offline/OfflineStatusBanner';
-import { Ionicons } from '@expo/vector-icons';
+import { ActionSheet, EmptyState, SegmentedControl, SheetAction, useToast } from '@/components/ui';
+import { useThemedStyles } from '@/theme/ThemeContext';
+import { Tokens } from '@/theme/tokens';
 
-/**
- * Home Screen - Main prayer feed
- * Implements Open/Closed Principle: Extensible for new feed types without modification
- */
-const HomeScreen: React.FC<MainTabScreenProps<'Home'>> = ({ navigation }: MainTabScreenProps<'Home'>) => {
+const FEEDS: { value: FeedType; label: string }[] = [
+  { value: 'following', label: 'Following' },
+  { value: 'discover', label: 'Discover' },
+  { value: 'answered', label: 'Answered' },
+];
+
+/** Home: the prayer feed, as Following, Discover or Answered. */
+const HomeScreen: React.FC<MainTabScreenProps<'Home'>> = ({ navigation }) => {
   const {
     prayers,
     isLoading,
     isRefreshing,
+    hasMore,
+    feedError,
     fetchPrayers,
     refreshPrayers,
     loadMorePrayers,
@@ -33,369 +35,198 @@ const HomeScreen: React.FC<MainTabScreenProps<'Home'>> = ({ navigation }: MainTa
     subscribeToRealtime,
     unsubscribeFromRealtime,
   } = usePrayerStore();
-
-  const [feedType, setFeedType] = useState<'following' | 'discover'>('following');
-  const [prayingPrayers, setPrayingPrayers] = useState<Set<string>>(new Set());
-  const [savingPrayers, setSavingPrayers] = useState<Set<string>>(new Set());
-
+  const { profile } = useAuthStore();
   const { sharePrayer, isSharing } = useSharing();
+  const { showToast } = useToast();
+  const styles = useThemedStyles(makeStyles);
 
-  // Track previous feed type to detect changes
-  const prevFeedTypeRef = useRef<'following' | 'discover' | null>(null);
+  const [feedType, setFeedType] = useState<FeedType>('following');
+  // "PRAY:<id>" or "SAVE:<id>" while that request is running
+  const [busy, setBusy] = useState<string[]>([]);
+  // The prayer stays while the menu closes, so its actions do not vanish mid-animation
+  const [menuPrayer, setMenuPrayer] = useState<Prayer | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
-    // Fetch if prayers list is empty OR feed type changed
-    // This prevents unnecessary re-fetching when navigating back,
-    // but ensures feed switches work correctly
-    const feedTypeChanged = prevFeedTypeRef.current !== feedType;
+    fetchPrayers(feedType);
+    // Answered prayers are not pushed live; the list is fetched when opened
+    if (feedType === 'answered') return undefined;
 
-    if (prayers.length === 0 || feedTypeChanged) {
-      fetchPrayers(feedType);
-      prevFeedTypeRef.current = feedType;
-    }
-
-    // Subscribe to real-time updates
     subscribeToRealtime(feedType);
+    return unsubscribeFromRealtime;
+  }, [feedType, fetchPrayers, subscribeToRealtime, unsubscribeFromRealtime]);
 
-    // Cleanup on unmount or feed type change
-    return () => {
-      unsubscribeFromRealtime();
-    };
-  }, [feedType, fetchPrayers, subscribeToRealtime, unsubscribeFromRealtime, prayers.length]);
-
-
-  const handlePrayerPress = (prayerId: string) => {
-    navigation.navigate('PrayerDetails', { prayerId });
-  };
-
-  const handleCreatePress = () => {
-    navigation.navigate('CreatePrayer', {});
-  };
-
-  const handlePrayPress = async (prayerId: string) => {
-    // Prevent double-clicks by checking if already praying
-    if (prayingPrayers.has(prayerId)) {
-      return;
-    }
-
-    setPrayingPrayers(prev => new Set(prev).add(prayerId));
-    try {
-      await interactWithPrayer(prayerId, 'PRAY');
-    } catch (error) {
-      console.error('Failed to interact with prayer:', error);
-      Alert.alert('Error', 'Failed to pray for this request. Please try again.');
-    } finally {
-      // Clear praying state after a short delay to prevent visual flickering
-      setTimeout(() => {
-        setPrayingPrayers(prev => {
-          const newSet = new Set(prev);
-          newSet.delete(prayerId);
-          return newSet;
+  const interact = useCallback(
+    async (prayer: Prayer, type: 'PRAY' | 'SAVE') => {
+      const key = `${type}:${prayer.id}`;
+      setBusy((current) => [...current, key]);
+      try {
+        // The store shows the change at once and takes it back if this fails
+        await interactWithPrayer(prayer.id, type);
+      } catch {
+        showToast({
+          tone: 'error',
+          message:
+            type === 'PRAY'
+              ? "Couldn't record your prayer. Try again."
+              : "Couldn't save this prayer. Try again.",
         });
-      }, 200);
-    }
-  };
-
-  const handleCommentPress = (prayerId: string) => {
-    navigation.navigate('PrayerDetails', { prayerId });
-  };
-
-  const handleSharePress = async (prayerId: string) => {
-    try {
-      await interactWithPrayer(prayerId, 'SHARE');
-      // Use the sharing service
-      const prayer = prayers.find(p => p.id === prayerId);
-      if (prayer) {
-        await sharePrayer(prayer, {
-          showAlert: true,
-          alertTitle: 'Prayer Shared',
-          alertMessage: 'Thank you for sharing this prayer request. May it bring comfort and support to those who need it.',
-        });
+      } finally {
+        setBusy((current) => current.filter((item) => item !== key));
       }
-    } catch (error) {
-      console.error('Failed to share prayer:', error);
-      Alert.alert('Error', 'Failed to share prayer. Please try again.');
-    }
-  };
-
-  const handleSavePress = async (prayerId: string) => {
-    // Prevent double-clicks by checking if already saving
-    if (savingPrayers.has(prayerId)) {
-      return;
-    }
-
-    setSavingPrayers(prev => new Set(prev).add(prayerId));
-    try {
-      await interactWithPrayer(prayerId, 'SAVE');
-    } catch (error) {
-      console.error('Failed to save prayer:', error);
-      Alert.alert('Error', 'Failed to save prayer. Please try again.');
-    } finally {
-      // Clear saving state after a short delay to prevent visual flickering
-      setTimeout(() => {
-        setSavingPrayers(prev => {
-          const newSet = new Set(prev);
-          newSet.delete(prayerId);
-          return newSet;
-        });
-      }, 200);
-    }
-  };
-
-  const handleReportPress = (prayer: Prayer) => {
-    navigation.navigate('ReportContent', {
-      type: 'prayer',
-      id: prayer.id,
-    });
-  };
-
-  const handleBlockUserPress = async (prayer: Prayer) => {
-    if (!prayer.user?.id) return;
-    
-    try {
-      await contentModerationService.blockUser(prayer.user.id, 'User requested block');
-      Alert.alert('Success', 'User has been blocked');
-    } catch (error) {
-      console.error('Failed to block user:', error);
-      Alert.alert('Error', 'Failed to block user');
-    }
-  };
-
-  const renderPrayerCard = (prayer: Prayer) => (
-    <PrayerCard
-      prayer={prayer}
-      onPress={() => handlePrayerPress(prayer.id)}
-      onPrayPress={() => handlePrayPress(prayer.id)}
-      onCommentPress={() => handleCommentPress(prayer.id)}
-      onSharePress={() => handleSharePress(prayer.id)}
-      onSavePress={() => handleSavePress(prayer.id)}
-      isSaved={prayer.user_interactions?.isSaved || prayer.user_interaction?.type === 'SAVE'}
-      isPraying={prayingPrayers.has(prayer.id)}
-      isSharing={isSharing}
-      isSaving={savingPrayers.has(prayer.id)}
-      onReportPress={() => handleReportPress(prayer)}
-      onBlockUserPress={() => handleBlockUserPress(prayer)}
-    />
+    },
+    [interactWithPrayer, showToast]
   );
 
-  const renderHeader = () => (
-    <View style={styles.header}>
-      <View style={styles.feedToggle}>
-        <TouchableOpacity
-          style={[
-            styles.feedButton,
-            feedType === 'following' && styles.feedButtonActive,
-          ]}
-          onPress={() => setFeedType('following')}
-          accessibilityRole="tab"
-          accessibilityLabel="Following feed"
-          accessibilityState={{ selected: feedType === 'following' }}
-          accessibilityHint="Switch to prayers from people you follow"
-        >
-          <Text
-            style={[
-              styles.feedButtonText,
-              feedType === 'following' && styles.feedButtonTextActive,
-            ]}
-          >
-            Following
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[
-            styles.feedButton,
-            feedType === 'discover' && styles.feedButtonActive,
-          ]}
-          onPress={() => setFeedType('discover')}
-          accessibilityRole="tab"
-          accessibilityLabel="Discover feed"
-          accessibilityState={{ selected: feedType === 'discover' }}
-          accessibilityHint="Switch to discover new prayers"
-        >
-          <Text
-            style={[
-              styles.feedButtonText,
-              feedType === 'discover' && styles.feedButtonTextActive,
-            ]}
-          >
-            Discover
-          </Text>
-        </TouchableOpacity>
-      </View>
-      
-      <View style={styles.headerActions}>
-        <TouchableOpacity
-          style={styles.headerActionButton}
-          onPress={() => navigation.navigate('Profile')}
-          accessibilityRole="button"
-          accessibilityLabel="Saved prayers"
-          accessibilityHint="View your saved prayers"
-        >
-          <Ionicons name="bookmark-outline" size={20} color={theme.colors.primary[600]} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.headerActionButton}
-          onPress={() => navigation.navigate('Settings')}
-          accessibilityRole="button"
-          accessibilityLabel="Settings"
-          accessibilityHint="Open app settings"
-        >
-          <Ionicons name="settings-outline" size={20} color={theme.colors.primary[600]} />
-        </TouchableOpacity>
-      </View>
-    </View>
+  const openPrayer = useCallback(
+    (prayer: Prayer) => navigation.navigate('PrayerDetails', { prayerId: prayer.id }),
+    [navigation]
+  );
+  const pray = useCallback((prayer: Prayer) => interact(prayer, 'PRAY'), [interact]);
+  const save = useCallback((prayer: Prayer) => interact(prayer, 'SAVE'), [interact]);
+  const openMenu = useCallback((prayer: Prayer) => {
+    setMenuPrayer(prayer);
+    setMenuOpen(true);
+  }, []);
+
+  const share = useCallback(
+    async (prayer: Prayer) => {
+      const shared = await sharePrayer(prayer);
+      // Recording a share toggles it, so a second share must not undo the first
+      if (shared && !prayer.user_interactions?.isShared) {
+        interactWithPrayer(prayer.id, 'SHARE').catch(() => undefined);
+      }
+    },
+    [sharePrayer, interactWithPrayer]
   );
 
-  const renderEmpty = useCallback(() => (
-    <View style={styles.emptyContainer}>
-      <Ionicons name="heart-outline" size={64} color={theme.colors.neutral[300]} />
-      <Text style={styles.emptyTitle}>No prayers yet</Text>
-      <Text style={styles.emptyText}>
-        {feedType === 'following'
-          ? 'Follow others to see their prayers here'
-          : 'Be the first to share a prayer'}
-      </Text>
-      <TouchableOpacity
-        style={styles.emptyButton}
-        onPress={handleCreatePress}
-        accessibilityRole="button"
-        accessibilityLabel="Share a prayer"
-        accessibilityHint="Create and share a new prayer"
-      >
-        <Text style={styles.emptyButtonText}>Share a Prayer</Text>
-      </TouchableOpacity>
-    </View>
-  ), [feedType, handleCreatePress]);
-
-  const handleLoadMoreOptimized = useCallback(async () => {
-    if (!isLoading) {
-      await loadMorePrayers(feedType);
+  const blockAuthor = async (prayer: Prayer) => {
+    try {
+      await contentModerationService.blockUser(prayer.user_id, 'User requested block');
+      showToast({ tone: 'success', message: "Blocked. You won't see their prayers." });
+      refreshPrayers(feedType);
+    } catch {
+      showToast({ tone: 'error', message: "Couldn't block this person. Try again." });
     }
-  }, [feedType, isLoading, loadMorePrayers]);
+  };
 
-  const handleRefreshOptimized = useCallback(async () => {
-    await refreshPrayers(feedType);
-  }, [feedType, refreshPrayers]);
+  const menuActions = (prayer: Prayer): SheetAction[] => {
+    if (profile && prayer.user_id === profile.id) {
+      return [
+        {
+          label: 'Edit prayer',
+          icon: 'create-outline',
+          onPress: () => navigation.navigate('EditPrayer', { prayerId: prayer.id }),
+        },
+      ];
+    }
+
+    const actions: SheetAction[] = [
+      {
+        label: 'Report prayer',
+        icon: 'flag-outline',
+        onPress: () => navigation.navigate('ReportContent', { type: 'prayer', id: prayer.id }),
+      },
+    ];
+    // An anonymous prayer has no author to block, and must not reveal one
+    if (!isAnonymousPrayer(prayer) && prayer.user_id) {
+      actions.push({
+        label: `Block ${prayer.user?.display_name || 'this person'}`,
+        icon: 'ban-outline',
+        destructive: true,
+        onPress: () => blockAuthor(prayer),
+      });
+    }
+    return actions;
+  };
+
+  const renderPrayerCard = useCallback(
+    (prayer: Prayer) => (
+      <PrayerCard
+        prayer={prayer}
+        onPress={openPrayer}
+        onPrayPress={pray}
+        onCommentPress={openPrayer}
+        onSharePress={share}
+        onSavePress={save}
+        onMorePress={openMenu}
+        isPraying={busy.includes(`PRAY:${prayer.id}`)}
+        isSaving={busy.includes(`SAVE:${prayer.id}`)}
+        isSharing={isSharing}
+      />
+    ),
+    [openPrayer, pray, share, save, openMenu, busy, isSharing]
+  );
+
+  const empty =
+    feedType === 'following' ? (
+      <EmptyState
+        icon="people-outline"
+        title="Your feed is quiet"
+        message="Prayers from the people you follow and your groups show up here."
+        actionLabel="See Discover"
+        onAction={() => setFeedType('discover')}
+      />
+    ) : feedType === 'discover' ? (
+      <EmptyState
+        icon="heart-outline"
+        title="No prayers yet"
+        message="Be the first to ask for prayer."
+        actionLabel="Share a prayer"
+        onAction={() => navigation.navigate('CreatePrayer', {})}
+      />
+    ) : (
+      <EmptyState
+        icon="sparkles-outline"
+        iconColor="goldText"
+        title="No answered prayers yet"
+        message="When a prayer is marked answered, it is celebrated here."
+      />
+    );
 
   return (
-    <View style={styles.container}>
+    <View style={styles.screen}>
       <OfflineStatusBanner />
+      <SegmentedControl
+        options={FEEDS}
+        value={feedType}
+        onChange={setFeedType}
+        accessibilityLabel="Feed"
+        style={styles.feeds}
+      />
       <OptimizedPrayerList
         prayers={prayers}
-        onLoadMore={handleLoadMoreOptimized}
-        onRefresh={handleRefreshOptimized}
         renderPrayerCard={renderPrayerCard}
-        ListHeaderComponent={renderHeader}
-        ListEmptyComponent={renderEmpty}
         isLoading={isLoading}
-        hasMore={true} // TODO: Get from store
+        error={feedError}
+        onRetry={() => fetchPrayers(feedType)}
+        ListEmptyComponent={empty}
+        hasMore={hasMore}
+        onLoadMore={() => loadMorePrayers(feedType)}
+        onRefresh={() => refreshPrayers(feedType)}
         refreshing={isRefreshing}
         testID="home-prayer-list"
       />
-
+      <ActionSheet
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        title="Prayer options"
+        actions={menuPrayer ? menuActions(menuPrayer) : []}
+      />
     </View>
   );
 };
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: theme.colors.background.secondary,
-  },
-  listContent: {
-    flexGrow: 1,
-  },
-  header: {
-    backgroundColor: theme.colors.surface.primary,
-    paddingHorizontal: theme.spacing[4],
-    paddingVertical: theme.spacing[3],
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border.primary,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  feedToggle: {
-    flexDirection: 'row',
-    backgroundColor: theme.colors.background.tertiary,
-    borderRadius: theme.borderRadius.lg,
-    padding: theme.spacing[0.5],
-  },
-  feedButton: {
-    flex: 1,
-    paddingVertical: theme.spacing[2],
-    alignItems: 'center',
-    borderRadius: theme.borderRadius.md,
-    minHeight: theme.layout.minTouchTarget,
-    justifyContent: 'center',
-  },
-  feedButtonActive: {
-    backgroundColor: theme.colors.surface.primary,
-  },
-  feedButtonText: {
-    ...theme.typography.label.medium,
-    color: theme.colors.text.secondary,
-  },
-  feedButtonTextActive: {
-    color: theme.colors.primary[600],
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  headerActionButton: {
-    padding: theme.spacing[2],
-    marginLeft: theme.spacing[2],
-    borderRadius: theme.borderRadius.lg,
-    backgroundColor: theme.colors.background.tertiary,
-    minHeight: theme.layout.minTouchTarget,
-    minWidth: theme.layout.minTouchTarget,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingVertical: theme.spacing[24],
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: theme.spacing[8],
-    paddingVertical: theme.spacing[24],
-  },
-  emptyTitle: {
-    ...theme.typography.heading.h2,
-    color: theme.colors.text.primary,
-    marginTop: theme.spacing[4],
-    marginBottom: theme.spacing[2],
-    textAlign: 'center',
-  },
-  emptyText: {
-    ...theme.typography.body.medium,
-    color: theme.colors.text.secondary,
-    textAlign: 'center',
-    marginBottom: theme.spacing[6],
-  },
-  emptyButton: {
-    backgroundColor: theme.colors.primary[600],
-    paddingHorizontal: theme.spacing[6],
-    paddingVertical: theme.spacing[3],
-    borderRadius: theme.borderRadius.lg,
-    minHeight: theme.layout.minTouchTarget,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyButtonText: {
-    color: theme.colors.text.inverse,
-    ...theme.typography.button.medium,
-  },
-  footerLoader: {
-    paddingVertical: theme.spacing[5],
-    alignItems: 'center',
-  },
-});
+const makeStyles = (t: Tokens) =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: t.color.bg,
+    },
+    feeds: {
+      marginHorizontal: t.space[4],
+      marginTop: t.space[3],
+    },
+  });
 
 export default HomeScreen;

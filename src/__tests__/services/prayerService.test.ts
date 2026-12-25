@@ -118,6 +118,42 @@ describe('PrayerService', () => {
       expect(query.eq).toHaveBeenCalledWith('id', '1');
     });
 
+    it("does not count someone else's prayer as the reader's own", async () => {
+      signIn();
+      mockFrom.mockReturnValue(
+        queryMock({
+          data: { ...basePrayer, interactions: [{ type: 'PRAY', user_id: 'someone-else' }] },
+          error: null,
+        })
+      );
+
+      const result = await prayerService.getPrayer('1');
+
+      expect(result.pray_count).toBe(1);
+      expect(result.user_interactions?.isPrayed).toBe(false);
+    });
+
+    it("marks the reader's own prayer", async () => {
+      signIn();
+      mockFrom.mockReturnValue(
+        queryMock({
+          data: {
+            ...basePrayer,
+            interactions: [
+              { type: 'PRAY', user_id: 'someone-else' },
+              { type: 'PRAY', user_id: 'user1' },
+            ],
+          },
+          error: null,
+        })
+      );
+
+      const result = await prayerService.getPrayer('1');
+
+      expect(result.pray_count).toBe(2);
+      expect(result.user_interactions?.isPrayed).toBe(true);
+    });
+
     it('should throw error when prayer not found', async () => {
       mockFrom.mockReturnValue(queryMock({ data: null, error: null }));
 
